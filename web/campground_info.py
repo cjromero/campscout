@@ -6,12 +6,13 @@ driveway/equipment details, and site-level map pins) with SQLite caching.
 import logging
 import re
 from base64 import b64decode
-from typing import Any, Dict, List, Optional
+from datetime import date
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin
 
 import requests
 
-from camply.config import RIDBConfig
+from camply.config import RIDBConfig, ReserveAmericaConfig
 from camply.search import CAMPSITE_SEARCH_PROVIDER
 from web.db import get_cached_campground, set_cached_campground
 
@@ -387,8 +388,332 @@ def _reserve_america_base_host(provider_name: str, provider_obj: Any) -> str:
     return "https://www.reserveamerica.com"
 
 
+_ADOBE_ENTITIES = {
+    "&ns_svg;": "http://www.w3.org/2000/svg",
+    "&ns_xlink;": "http://www.w3.org/1999/xlink",
+    "&ns_flows;": "http://ns.adobe.com/Flows/1.0/",
+    "&ns_extend;": "http://ns.adobe.com/Extensibility/1.0/",
+    "&ns_ai;": "http://ns.adobe.com/AdobeIllustrator/10.0/",
+    "&ns_graphs;": "http://ns.adobe.com/Graphs/1.0/",
+    "&ns_vars;": "http://ns.adobe.com/Variables/1.0/",
+    "&ns_imrep;": "http://ns.adobe.com/ImageReplacement/1.0/",
+    "&ns_sfw;": "http://ns.adobe.com/SaveForWeb/1.0/",
+    "&ns_custom;": "http://ns.adobe.com/GenericCustomNamespace/1.0/",
+    "&ns_adobe_xpath;": "http://ns.adobe.com/XPath/1.0/",
+}
+
+
+def sanitize_svg_map(raw_svg: str) -> Tuple[str, int, int]:
+    """
+    Strip Adobe Illustrator private blobs, DTD/entities, scripts, and event handlers
+    from a ReserveAmerica SVG map so it renders safely as a standalone image.
+    Returns (clean_svg, width, height).
+    """
+    if not raw_svg or "<svg" not in raw_svg.lower():
+        return "", 0, 0
+
+    svg = raw_svg
+    # Extract any internal <!ENTITY name "http://..."> declarations before stripping DOCTYPE.
+    dynamic_entities: Dict[str, str] = {}
+    for m in re.finditer(r'<!ENTITY\s+([A-Za-z_][\w.-]*)\s+"(https?://[^"]+)"\s*>', svg, flags=re.I):
+        dynamic_entities[f"&{m.group(1)};"] = m.group(2)
+
+    svg = re.sub(r"<!DOCTYPE\b[^>]*\[.*?\]>", "", svg, flags=re.S | re.I)
+    svg = re.sub(r"<!DOCTYPE\b[^>]*>", "", svg, flags=re.I)
+    for ent, uri in {**_ADOBE_ENTITIES, **dynamic_entities}.items():
+        svg = svg.replace(ent, uri)
+
+    # Strip large Adobe Illustrator private metadata & unsafe tags/attributes.
+    svg = re.sub(r"<i:pgf\b[^>]*>.*?</i:pgf>", "", svg, flags=re.S | re.I)
+    svg = re.sub(r"<i:pgfRef\b[^>]*/?>", "", svg, flags=re.S | re.I)
+    svg = re.sub(r"<foreignObject\b[^>]*>.*?</foreignObject>", "", svg, flags=re.S | re.I)
+    svg = re.sub(r"<script\b[^>]*>.*?</script>", "", svg, flags=re.S | re.I)
+    svg = re.sub(r"<style\b[^>]*>.*?</style>", "", svg, flags=re.S | re.I)
+    svg = re.sub(r"\s+on[a-z]+\s*=\s*(?:\"[^\"]*\"|'[^']*')", "", svg, flags=re.I)
+    svg = re.sub(r"javascript:", "", svg, flags=re.I)
+
+    # Determine canvas dimensions from viewBox (preferred) or width/height attrs.
+    width, height = 1000, 1000
+    vb_match = re.search(r'viewBox\s*=\s*["\']([^"\']+)["\']', svg, flags=re.I)
+    if vb_match:
+        parts = [p for p in re.split(r"[\s,]+", vb_match.group(1).strip()) if p]
+        if len(parts) == 4:
+            try:
+                w = int(round(float(parts[2])))
+                h = int(round(float(parts[3])))
+                if w > 0 and h > 0:
+                    width, height = w, h
+            except ValueError:
+                pass
+    else:
+        w_m = re.search(r'<svg[^>]*\bwidth\s*=\s*["\']([\d.]+)', svg, flags=re.I)
+        h_m = re.search(r'<svg[^>]*\bheight\s*=\s*["\']([\d.]+)', svg, flags=re.I)
+        if w_m and h_m:
+            try:
+                width = max(1, int(round(float(w_m.group(1)))))
+                height = max(1, int(round(float(h_m.group(1)))))
+            except ValueError:
+                pass
+
+    return svg.strip(), width, height
+
+
+def _ra_attr_map(raw_details: Dict[str, Any]) -> Dict[str, str]:
+    attrs: Dict[str, str] = {}
+    for item in raw_details.get("keySiteAttributes") or []:
+        label = str(item.get("label") or "").strip().lower()
+        val = str(item.get("value") or "").strip()
+        if label and val:
+            attrs[label] = val
+    for item in raw_details.get("attributes") or []:
+        name = str(item.get("name") or item.get("attributeName") or "").strip().lower()
+        vals = item.get("displayValue") or item.get("value") or []
+        val_str = ", ".join(str(v).strip() for v in vals if str(v).strip()) if isinstance(vals, list) else str(vals).strip()
+        if name and val_str and name not in attrs:
+            attrs[name] = val_str
+    return attrs
+
+
+def _parse_ra_campsite(
+    rec: Dict[str, Any],
+    site_pos: Optional[Dict[str, Any]],
+    host: str,
+    park_url: str,
+) -> Dict[str, Any]:
+    site_id = int(rec["id"])
+    det = rec.get("details") or {}
+    attrs = _ra_attr_map(det)
+
+    site_name = str(det.get("siteCode") or rec.get("name") or site_id).strip()
+    loop_name = str(det.get("loopName") or "").strip()
+    site_type = str(rec.get("prodGrpName") or "").strip()
+    prod_info = rec.get("prodInfo") or {}
+    use_type = str(prod_info.get("typeOfUseLabel") or prod_info.get("typeOfUse") or "").strip()
+
+    max_len = _safe_int(
+        attrs.get("max vehicle length")
+        or attrs.get("max driveway length")
+        or attrs.get("driveway length")
+    )
+    if max_len is not None and max_len <= 0:
+        max_len = None
+
+    driveway_entry = attrs.get("driveway entry") or attrs.get("site access") or ""
+    pets = attrs.get("pets allowed") or ""
+    accessible = any(
+        "yes" in str(attrs.get(k, "")).lower() or "true" in str(attrs.get(k, "")).lower()
+        for k in ("ada access", "accessible")
+    )
+
+    elec_val = attrs.get("electricity hookup") or attrs.get("electric hookup") or attrs.get("electric") or ""
+    water_val = attrs.get("water hookup") or attrs.get("drinking water") or ""
+    sewer_val = attrs.get("sewer hookup") or ""
+
+    has_electric: Optional[bool] = None
+    if elec_val:
+        el = elec_val.lower()
+        if el in ("no", "none", "n/a", "0", "non-electric"):
+            has_electric = False
+        else:
+            has_electric = True
+
+    has_water_hookup: Optional[bool] = None
+    if water_val:
+        wl = water_val.lower()
+        if wl in ("no", "none", "n/a"):
+            has_water_hookup = False
+        elif "yes" in wl or "hookup" in wl or "city" in wl:
+            has_water_hookup = True
+
+    hookups: List[str] = []
+    if has_electric:
+        hookups.append(f"Electric ({elec_val})")
+    if has_water_hookup:
+        hookups.append("Water")
+    if sewer_val and sewer_val.lower() not in ("no", "none", "n/a"):
+        hookups.append("Sewer")
+
+    raw_img = str(det.get("imageURL") or "").strip()
+    photo_url = ""
+    if raw_img:
+        full_img = urljoin(host, raw_img.replace("//", "/")) if raw_img.startswith("/") else raw_img
+        photo_url = full_img.replace("/180x120.jpg", "/540x360.jpg")
+
+    cross_url = str(det.get("crossOverURL") or "").strip()
+    if cross_url.startswith("/"):
+        booking_url = urljoin(host, cross_url)
+    elif cross_url.startswith("http"):
+        booking_url = cross_url
+    else:
+        booking_url = park_url
+
+    map_x = _safe_float((site_pos or {}).get("x"))
+    map_y = _safe_float((site_pos or {}).get("y"))
+
+    return {
+        "id": site_id,
+        "name": site_name,
+        "loop": loop_name,
+        "type": site_type,
+        "use_type": use_type,
+        "accessible": accessible,
+        "reservable": bool(rec.get("reservableType", "RESERVABLE")),
+        "lat": None,
+        "lon": None,
+        "map_x": map_x,
+        "map_y": map_y,
+        "max_length": max_len,
+        "driveway_length": max_len,
+        "driveway_entry": driveway_entry,
+        "pets": pets,
+        "hookups": hookups,
+        "has_electric": has_electric,
+        "has_water_hookup": has_water_hookup,
+        "electric_detail": elec_val,
+        "permitted_equipment": [],
+        "photo_url": photo_url,
+        "photos": [{"url": photo_url, "title": f"Site {site_name}"}] if photo_url else [],
+        "booking_url": booking_url,
+    }
+
+
+def _fetch_ra_map_and_campsites(
+    provider_name: str,
+    provider_obj: Any,
+    contract_code: str,
+    facility_id: int,
+    host: str,
+    park_url: str,
+) -> Dict[str, Any]:
+    """
+    Fetch campsites, (x, y) SVG pin coordinates, amenity pins, and sanitized SVG map
+    from ReserveAmerica's products endpoint (available for Colorado State Parks, etc.).
+    """
+    result: Dict[str, Any] = {
+        "campsites": [],
+        "has_site_map": False,
+        "map_mode": "none",
+        "svg_map_url": "",
+        "svg_width": 0,
+        "svg_height": 0,
+        "map_amenities": [],
+    }
+    if not contract_code:
+        return result
+
+    provider_obj.authenticate()
+    url = f"{ReserveAmericaConfig.PRODUCTS_ENDPOINT}/{contract_code}/{facility_id}/campsites"
+    # Use an upcoming mid-summer date (ReserveAmerica returns HTTP 417 for past dates).
+    today = date.today()
+    ref_date = date(today.year, 7, 1) if today < date(today.year, 6, 15) else date(today.year + 1, 7, 1)
+
+    site_positions: Dict[str, Dict[str, Any]] = {}
+    map_amenities: List[Dict[str, Any]] = []
+    svg_clean = ""
+    svg_w, svg_h = 0, 0
+    raw_records: List[Dict[str, Any]] = []
+
+    max_pages = 25
+    for page in range(max_pages):
+        resp = provider_obj.session.get(
+            url,
+            params={
+                "displayGISMap": "true",
+                "rcp": page,
+                "next": "false",
+                "fc": "false",
+                "arv": ref_date.strftime(ReserveAmericaConfig.DATE_FORMAT),
+                "lsy": 1,
+            },
+            timeout=20,
+        )
+        if not resp.ok:
+            logger.warning("RA map/campsites fetch failed for %s/%s page %s: %s", contract_code, facility_id, page, resp.status_code)
+            break
+        data = resp.json() or {}
+        if page == 0:
+            rm = data.get("resultsMap") or {}
+            raw_svg = rm.get("svgDefinition") or ""
+            if raw_svg:
+                svg_clean, svg_w, svg_h = sanitize_svg_map(raw_svg)
+            for asset in rm.get("assets") or []:
+                cat = str(asset.get("category") or "").upper()
+                if cat == "SITE":
+                    for item in asset.get("items") or []:
+                        pos = item.get("position")
+                        key = str(item.get("key") or "")
+                        if key and pos and pos.get("x") is not None and pos.get("y") is not None:
+                            site_positions[key] = pos
+                elif cat == "AMENITY":
+                    for item in asset.get("items") or []:
+                        pos = item.get("position")
+                        label = str(item.get("label") or "").strip()
+                        if label and pos and pos.get("x") is not None and pos.get("y") is not None:
+                            map_amenities.append(
+                                {
+                                    "label": label,
+                                    "map_x": _safe_float(pos.get("x")),
+                                    "map_y": _safe_float(pos.get("y")),
+                                }
+                            )
+        batch = data.get("records") or []
+        raw_records.extend(batch)
+        ctrl = data.get("control") or {}
+        total_pages = int(data.get("totalPages") or 1)
+        if not batch or int(ctrl.get("currentPage", page)) >= (total_pages - 1):
+            break
+
+    campsites: List[Dict[str, Any]] = []
+    seen_ids = set()
+    for rec in raw_records:
+        try:
+            sid = int(rec["id"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if sid in seen_ids:
+            continue
+        seen_ids.add(sid)
+        campsites.append(_parse_ra_campsite(rec, site_positions.get(str(sid)), host, park_url))
+
+    campsites.sort(key=_site_sort_key)
+    has_svg_pins = bool(svg_clean) and svg_w > 0 and svg_h > 0 and any(
+        s.get("map_x") is not None and s.get("map_y") is not None for s in campsites
+    )
+    if has_svg_pins:
+        set_cached_campground(f"__ra_svg__:{provider_name}:{int(facility_id)}", {"svg": svg_clean})
+        result.update(
+            {
+                "has_site_map": True,
+                "map_mode": "svg",
+                "svg_map_url": f"/api/campgrounds/{provider_name}/{int(facility_id)}/map.svg",
+                "svg_width": svg_w,
+                "svg_height": svg_h,
+            }
+        )
+    result["campsites"] = campsites
+    result["map_amenities"] = map_amenities
+    return result
+
+
+def get_campground_svg_map(provider: str, facility_id: int) -> Optional[str]:
+    """Return cached sanitized SVG map XML for a ReserveAmerica campground."""
+    provider_name = provider.strip()
+    if provider_name not in CAMPSITE_SEARCH_PROVIDER:
+        return None
+    cache_key = f"__ra_svg__:{provider_name}:{int(facility_id)}"
+    cached = get_cached_campground(cache_key, max_age_seconds=_CACHE_TTL_SECONDS)
+    if cached and cached.get("svg"):
+        return str(cached["svg"])
+    # Trigger details refresh to populate the SVG cache.
+    details = get_campground_details(provider_name, int(facility_id), refresh=True)
+    if details.get("map_mode") != "svg":
+        return None
+    cached = get_cached_campground(cache_key, max_age_seconds=_CACHE_TTL_SECONDS)
+    return str(cached["svg"]) if cached and cached.get("svg") else None
+
+
 def fetch_reserve_america_details(provider_name: str, facility_id: int) -> Dict[str, Any]:
-    """Fetch park-level coordinates, description, thumbnail, and official map URL for ReserveAmerica providers."""
+    """Fetch park-level coordinates, description, thumbnail, official URL, and interactive SVG site map."""
     search_cls = CAMPSITE_SEARCH_PROVIDER[provider_name]
     provider_obj = search_cls.provider_class()
     facilities = provider_obj.find_campgrounds(campground_id=[facility_id], verbose=False, log=False) or []
@@ -396,6 +721,7 @@ def fetch_reserve_america_details(provider_name: str, facility_id: int) -> Dict[
     rec = getattr(provider_obj, "reserveamerica_records", {}).get(facility_id)
     details = (rec.dict().get("details") or {}) if rec else {}
     host = _reserve_america_base_host(provider_name, provider_obj)
+    contract_code = str(details.get("contrCode") or getattr(provider_obj, "contract_code", "") or "").strip()
 
     lat, lon = None, None
     if fac and getattr(fac, "coordinates", None):
@@ -414,8 +740,7 @@ def fetch_reserve_america_details(provider_name: str, facility_id: int) -> Dict[
     img_url = str(details.get("imageURL") or "").strip()
     if img_url:
         full_img = urljoin(host, img_url) if img_url.startswith("/") else img_url
-        # Upgrade small 180x120 ReserveAmerica thumbnail to larger image if applicable
-        full_img_lg = full_img.replace("/180x120.jpg", "/640x480.jpg")
+        full_img_lg = full_img.replace("/180x120.jpg", "/540x360.jpg")
         photos.append({"url": full_img_lg, "title": str(getattr(fac, "facility_name", "") or "Park photo")})
 
     label = {
@@ -428,6 +753,31 @@ def fetch_reserve_america_details(provider_name: str, facility_id: int) -> Dict[
         "ReserveAmerica": "ReserveAmerica",
     }.get(provider_name, provider_name)
 
+    map_info: Dict[str, Any] = {
+        "campsites": [],
+        "has_site_map": False,
+        "map_mode": "none",
+        "svg_map_url": "",
+        "svg_width": 0,
+        "svg_height": 0,
+        "map_amenities": [],
+    }
+    try:
+        map_info = _fetch_ra_map_and_campsites(
+            provider_name=provider_name,
+            provider_obj=provider_obj,
+            contract_code=contract_code,
+            facility_id=int(facility_id),
+            host=host,
+            park_url=official_url,
+        )
+    except Exception as exc:
+        logger.warning("Failed fetching RA SVG map/campsites for %s/%s: %s", provider_name, facility_id, exc)
+
+    amenity_text = " ".join(a.get("label", "") for a in map_info.get("map_amenities") or [])
+    combined_desc = _strip_html(details.get("description"))
+    amenities = _extract_amenities(f"{combined_desc} {amenity_text}", map_info.get("campsites") or [])
+
     return {
         "provider": provider_name,
         "provider_label": label,
@@ -435,7 +785,8 @@ def fetch_reserve_america_details(provider_name: str, facility_id: int) -> Dict[
         "name": str(getattr(fac, "facility_name", None) or details.get("name") or f"Campground #{facility_id}"),
         "lat": lat,
         "lon": lon,
-        "description": _strip_html(details.get("description")),
+        "description": combined_desc,
+        "amenities": amenities,
         "directions": "",
         "phone": "",
         "fees": "",
@@ -444,8 +795,13 @@ def fetch_reserve_america_details(provider_name: str, facility_id: int) -> Dict[
         "official_url": official_url,
         "map_url": official_url,
         "photos": photos,
-        "campsites": [],
-        "has_site_map": False,
+        "campsites": map_info["campsites"],
+        "has_site_map": map_info["has_site_map"],
+        "map_mode": map_info["map_mode"],
+        "svg_map_url": map_info["svg_map_url"],
+        "svg_width": map_info["svg_width"],
+        "svg_height": map_info["svg_height"],
+        "map_amenities": map_info["map_amenities"],
     }
 
 
@@ -500,7 +856,7 @@ def get_campground_details(provider: str, facility_id: int, refresh: bool = Fals
     cache_key = f"{provider_name}:{int(facility_id)}"
     if not refresh:
         cached = get_cached_campground(cache_key, max_age_seconds=_CACHE_TTL_SECONDS)
-        if cached and cached.get("amenities_v") == 2:
+        if cached and cached.get("amenities_v") == 3:
             cached["cancellation_policy"] = _cancellation_policy_for(
                 provider_name, cached.get("description", "")
             )
@@ -563,6 +919,6 @@ def get_campground_details(provider: str, facility_id: int, refresh: bool = Fals
             data.get("description", ""),
             data.get("campsites") or [],
         )
-    data["amenities_v"] = 2
+    data["amenities_v"] = 3
     set_cached_campground(cache_key, data)
     return data

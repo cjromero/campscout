@@ -415,3 +415,122 @@ def test_climate_monthly_normals_and_summary(monkeypatch):
     monkeypatch.setattr(climate, "get_cached_campground", lambda *a, **k: None)
     monkeypatch.setattr(climate.requests, "get", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("timeout")))
     assert climate.get_monthly_climate(40.3596, -105.6032) is None
+
+
+def test_sanitize_svg_map_strips_ai_blobs_scripts_and_parses_viewbox():
+    raw = (
+        '<?xml version="1.0"?>'
+        '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" ['
+        '<!ENTITY ns_ai "http://ns.adobe.com/AdobeIllustrator/10.0/">]>'
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:i="&ns_ai;" viewBox="0 0 1006 1003">'
+        '<i:pgfRef xlink:href="#adobe_illustrator_pgf"/>'
+        '<g i:extraneous="self" onclick="alert(1)"><path d="M0 0 L10 10"/></g>'
+        '<foreignObject><div/></foreignObject>'
+        '<script>alert(1)</script>'
+        '<i:pgf id="adobe_illustrator_pgf"><![CDATA[HUGE_BLOB]]></i:pgf>'
+        '</svg>'
+    )
+    clean, w, h = campground_info.sanitize_svg_map(raw)
+    assert (w, h) == (1006, 1003)
+    assert "<path" in clean
+    assert "HUGE_BLOB" not in clean
+    assert "<script" not in clean.lower()
+    assert "foreignObject" not in clean
+    assert "onclick=" not in clean
+    assert "<!DOCTYPE" not in clean
+    assert "&ns_ai;" not in clean
+    assert "http://ns.adobe.com/AdobeIllustrator/10.0/" in clean
+
+
+def test_parse_ra_campsite_extracts_svg_coords_photo_and_hookups():
+    rec = {
+        "id": 73161,
+        "name": "001BC",
+        "prodGrpName": "RV Electric",
+        "prodInfo": {"typeOfUseLabel": "Overnight"},
+        "reservableType": "RESERVABLE",
+        "details": {
+            "siteCode": "001BC",
+            "loopName": "Aspen Loop",
+            "imageURL": "/webphotos//CO/pid50032/sid73161/0/180x120.jpg",
+            "crossOverURL": "/camping/mueller/r/campsiteDetails.do?siteId=73161",
+            "keySiteAttributes": [
+                {"key": "109", "label": "Max Vehicle Length", "value": "35"},
+            ],
+            "attributes": [
+                {"name": "Electricity Hookup", "displayValue": ["50 Amp"]},
+                {"name": "Water Hookup", "displayValue": ["Yes"]},
+                {"name": "Pets Allowed", "displayValue": ["Domestic"]},
+                {"name": "Driveway Entry", "displayValue": ["Pull-Through"]},
+            ],
+        },
+    }
+    site = campground_info._parse_ra_campsite(
+        rec,
+        site_pos={"x": 199, "y": 227},
+        host="https://www.reserveamerica.com",
+        park_url="https://www.reserveamerica.com/camping/mueller",
+    )
+    assert site["id"] == 73161
+    assert site["map_x"] == 199.0
+    assert site["map_y"] == 227.0
+    assert site["max_length"] == 35
+    assert site["has_electric"] is True
+    assert site["has_water_hookup"] is True
+    assert site["photo_url"] == "https://www.reserveamerica.com/webphotos/CO/pid50032/sid73161/0/540x360.jpg"
+    assert site["booking_url"].startswith("https://www.reserveamerica.com/camping/mueller/r/campsiteDetails.do")
+
+
+def test_fetch_ra_map_and_campsites_sets_svg_mode_and_caches_svg(monkeypatch):
+    cached_writes = {}
+    monkeypatch.setattr(campground_info, "set_cached_campground", lambda k, v: cached_writes.__setitem__(k, v))
+
+    class _FakeResp:
+        ok = True
+        status_code = 200
+
+        def json(self):
+            return {
+                "totalPages": 1,
+                "control": {"currentPage": 0},
+                "resultsMap": {
+                    "svgDefinition": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800"><path d="M0 0"/></svg>',
+                    "assets": [
+                        {"category": "SITE", "items": [{"key": "73161", "position": {"x": 200, "y": 300}}]},
+                        {"category": "AMENITY", "items": [{"label": "Comfort Station", "position": {"x": 100, "y": 120}}]},
+                    ],
+                },
+                "records": [
+                    {
+                        "id": 73161,
+                        "name": "001",
+                        "prodGrpName": "Standard",
+                        "details": {"siteCode": "001", "loopName": "Loop A"},
+                    }
+                ],
+            }
+
+    class _FakeSession:
+        def get(self, *a, **k):
+            return _FakeResp()
+
+    class _FakeProv:
+        session = _FakeSession()
+
+        def authenticate(self):
+            pass
+
+    res = campground_info._fetch_ra_map_and_campsites(
+        provider_name="ColoradoStateParks",
+        provider_obj=_FakeProv(),
+        contract_code="CO",
+        facility_id=50032,
+        host="https://www.reserveamerica.com",
+        park_url="https://www.reserveamerica.com/park",
+    )
+    assert res["map_mode"] == "svg"
+    assert res["has_site_map"] is True
+    assert res["svg_map_url"] == "/api/campgrounds/ColoradoStateParks/50032/map.svg"
+    assert (res["svg_width"], res["svg_height"]) == (1000, 800)
+    assert len(res["map_amenities"]) == 1
+    assert "__ra_svg__:ColoradoStateParks:50032" in cached_writes

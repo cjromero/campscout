@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -39,7 +39,7 @@ from web.ha_client import (
     send_test_home_assistant,
 )
 from web.availability import check_availability
-from web.campground_info import get_campground_details
+from web.campground_info import get_campground_details, get_campground_svg_map
 from web.climate import get_monthly_climate, summarize_climate
 from web.geo import geocode_address
 from web.lookup import list_region_parks, search_all_providers, search_campgrounds, search_region
@@ -141,6 +141,7 @@ async def index(request: Request):
     return templates.TemplateResponse(
         "index.html",
         {"request": request, "asset_v": _asset_version()},
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
     )
 
 
@@ -512,6 +513,23 @@ async def api_climate(
     if not summary:
         return {"available": False}
     return {"available": True, **summary}
+
+
+@app.get("/api/campgrounds/{provider}/{facility_id}/map.svg")
+async def api_campground_svg_map(provider: str, facility_id: int):
+    """Serve sanitized ReserveAmerica vector SVG campground map for Leaflet CRS.Simple overlay."""
+    svg = await asyncio.to_thread(get_campground_svg_map, provider, facility_id)
+    if not svg:
+        raise HTTPException(status_code=404, detail="SVG map unavailable for this campground.")
+    return Response(
+        content=svg,
+        media_type="image/svg+xml",
+        headers={
+            "Cache-Control": "public, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+        },
+    )
 
 
 @app.get("/api/campgrounds/{provider}/{facility_id}/details")

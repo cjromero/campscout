@@ -195,10 +195,11 @@
         <div id="d-map-card" class="card">
           <div class="map-toolbar" style="margin-bottom:8px;">
             <strong style="font-size:14px;">Campground Map &amp; Sites</strong>
-            <div class="layer-toggle">
+            <div id="d-layer-toggle" class="layer-toggle">
               <button type="button" class="btn btn-xs active" data-dlayer="sat">Satellite</button>
               <button type="button" class="btn btn-xs" data-dlayer="topo">Topo</button>
             </div>
+            <span id="d-svg-badge" class="svg-map-badge hidden">Official Park Map</span>
             <span id="d-legend" class="map-legend">
               <i class="dot dot-fit"></i> Open Now
               <i class="dot dot-nofit"></i> Booked
@@ -662,10 +663,11 @@
             <div class="map-wrap">
               <div class="map-toolbar">
                 <span class="muted">Map view:</span>
-                <div class="layer-toggle">
+                <div id="pv-layer-toggle" class="layer-toggle">
                   <button type="button" class="btn btn-xs active" data-layer="sat">Satellite</button>
                   <button type="button" class="btn btn-xs" data-layer="topo">Topo</button>
                 </div>
+                <span id="pv-svg-badge" class="svg-map-badge hidden">Official Park Map</span>
                 <span id="pv-legend" class="map-legend hidden">
                   <i class="dot dot-fit"></i> Fits
                   <i class="dot dot-nofit"></i> Too small

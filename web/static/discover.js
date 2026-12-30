@@ -9,6 +9,8 @@ const disc = {
   calYear: new Date().getFullYear(),
   calMonth: new Date().getMonth(),
   map: null,
+  mapMode: null,        // "geo" or "svg"
+  mapFittedKey: "",
   baseLayer: null,
   markersLayer: null,
   layerKey: "sat",
@@ -518,11 +520,38 @@ function dRenderMapAndSiteList() {
   $("d-legend").classList.toggle("hidden", !d.has_site_map);
   $("d-no-sitemap").classList.toggle("hidden", d.has_site_map);
 
+  const isSvgMode = d.map_mode === "svg" && Boolean(d.svg_map_url) && d.svg_width > 0 && d.svg_height > 0;
+  const desiredMode = isSvgMode ? "svg" : "geo";
+  const mapEl = $("d-map");
+  if (mapEl) mapEl.classList.toggle("svg-mode", isSvgMode);
+  const toggleEl = $("d-layer-toggle");
+  if (toggleEl) toggleEl.classList.toggle("hidden", isSvgMode);
+  const svgBadge = $("d-svg-badge");
+  if (svgBadge) svgBadge.classList.toggle("hidden", !isSvgMode);
+
   const lat = d.lat ?? 39.55;
   const lon = d.lon ?? -105.78;
+  if (disc.map && disc.mapMode !== desiredMode) {
+    disc.map.remove();
+    disc.map = null;
+    disc.baseLayer = null;
+    disc.markersLayer = null;
+    disc.mapFittedKey = "";
+  }
   if (!disc.map) {
-    disc.map = L.map("d-map", { zoomControl: true }).setView([lat, lon], 14);
-    disc.baseLayer = makeBaseLayer(disc.layerKey).addTo(disc.map);
+    if (isSvgMode) {
+      disc.map = L.map("d-map", {
+        crs: L.CRS.Simple,
+        zoomControl: true,
+        minZoom: -2,
+        maxZoom: 3,
+        zoomSnap: 0.25,
+      });
+    } else {
+      disc.map = L.map("d-map", { zoomControl: true }).setView([lat, lon], 14);
+      disc.baseLayer = makeBaseLayer(disc.layerKey).addTo(disc.map);
+    }
+    disc.mapMode = desiredMode;
     disc.markersLayer = L.layerGroup().addTo(disc.map);
   }
   disc.markersLayer.clearLayers();
@@ -533,8 +562,72 @@ function dRenderMapAndSiteList() {
     if (!availById.has(Number(a.campsite_id))) availById.set(Number(a.campsite_id), a);
   }
 
+  const fitKey = `${d.provider}:${d.facility_id}:${desiredMode}`;
+  const shouldFit = disc.mapFittedKey !== fitKey;
   const bounds = [];
-  if (d.has_site_map) {
+
+  if (isSvgMode) {
+    const W = Number(d.svg_width);
+    const H = Number(d.svg_height);
+    const svgBounds = [[0, 0], [H, W]];
+    L.imageOverlay(d.svg_map_url, svgBounds).addTo(disc.markersLayer);
+
+    // Subtle amenity pins (restrooms, comfort stations, amphitheater, etc.)
+    for (const am of (d.map_amenities || [])) {
+      if (am.map_x == null || am.map_y == null) continue;
+      L.circleMarker([H - Number(am.map_y), Number(am.map_x)], {
+        radius: 3.5,
+        color: "#1e293b",
+        weight: 1,
+        fillColor: "#f8fafc",
+        fillOpacity: 0.85,
+      }).bindTooltip(escapeHtml(am.label || "Amenity"), { direction: "top" })
+        .addTo(disc.markersLayer);
+    }
+
+    for (const site of d.campsites) {
+      if (site.map_x == null || site.map_y == null) continue;
+      const isOpen = disc.openSiteIds.has(Number(site.id));
+      const isSel = disc.selectedWatchSiteIds.has(Number(site.id));
+      const pin = [H - Number(site.map_y), Number(site.map_x)];
+      const marker = L.circleMarker(pin, {
+        radius: isSel ? 9 : (isOpen ? 7.5 : 5),
+        color: isSel ? "#1d4ed8" : (isOpen ? "#065f46" : "#334155"),
+        weight: isSel ? 3 : 2,
+        fillColor: isSel ? "#3b82f6" : (isOpen ? "#10b981" : "#64748b"),
+        fillOpacity: isSel ? 0.96 : (isOpen ? 0.94 : 0.72),
+      });
+      const av = availById.get(Number(site.id));
+      const metaParts = [
+        site.loop ? `Loop: ${escapeHtml(site.loop)}` : "",
+        site.max_length ? `Max: ${site.max_length}ft` : "",
+        site.driveway_entry ? escapeHtml(site.driveway_entry) : "",
+        (site.hookups || []).length ? escapeHtml(site.hookups.join(", ")) : "",
+      ].filter(Boolean).join(" • ");
+      const imgHtml = site.photo_url
+        ? `<img class="site-pop-img" src="${escapeHtml(site.photo_url)}" loading="lazy" onclick="openLightbox('${escapeHtml(site.photo_url)}', 'Site ${escapeHtml(site.name)}')" onerror="this.style.display='none'" />`
+        : "";
+      const bookUrl = av?.booking_url || site.booking_url || "";
+      marker.bindTooltip(`Site ${escapeHtml(site.name)}${isOpen ? " (OPEN)" : ""}`, { direction: "top" });
+      marker.bindPopup(`
+        <div>
+          ${imgHtml}
+          <div class="site-pop-title">Site ${escapeHtml(site.name)} ${isOpen ? '<span class="badge badge-running" style="margin-left:4px;">OPEN</span>' : '<span class="badge badge-stopped" style="margin-left:4px;">Booked</span>'}</div>
+          <div class="site-pop-meta">${escapeHtml(site.type || "")}${metaParts ? "<br/>" + metaParts : ""}${av ? `<br/>${escapeHtml(av.booking_date)} → ${escapeHtml(av.booking_end_date)} (${av.booking_nights}n)` : ""}</div>
+          <div class="site-pop-actions">
+            ${isOpen && bookUrl ? `<a class="btn btn-primary btn-xs" href="${escapeHtml(bookUrl)}" target="_blank" rel="noopener">Book Now ↗</a>` : ""}
+            <button type="button" class="btn ${isSel ? "btn-danger" : "btn-secondary"} btn-xs" onclick="dToggleWatchSite(${site.id})">
+              ${isSel ? "Unwatch" : "Watch Site"}
+            </button>
+          </div>
+        </div>`);
+      marker.addTo(disc.markersLayer);
+    }
+    if (shouldFit) {
+      disc.map.fitBounds(svgBounds, { padding: [12, 12] });
+      disc.mapFittedKey = fitKey;
+    }
+  } else if (d.has_site_map) {
     for (const site of d.campsites) {
       if (site.lat == null || site.lon == null) continue;
       const isOpen = disc.openSiteIds.has(Number(site.id));
@@ -571,7 +664,10 @@ function dRenderMapAndSiteList() {
       marker.addTo(disc.markersLayer);
       bounds.push([site.lat, site.lon]);
     }
-    if (bounds.length > 1) disc.map.fitBounds(bounds, { padding: [26, 26], maxZoom: 17 });
+    if (shouldFit && bounds.length > 1) {
+      disc.map.fitBounds(bounds, { padding: [26, 26], maxZoom: 17 });
+      disc.mapFittedKey = fitKey;
+    }
   } else if (d.lat != null && d.lon != null) {
     const hasOpen = (disc.availability?.total_open_sites || 0) > 0;
     L.circleMarker([d.lat, d.lon], {
@@ -582,7 +678,10 @@ function dRenderMapAndSiteList() {
       fillOpacity: 0.9,
     }).bindPopup(`<strong>${escapeHtml(d.name)}</strong><br/>${hasOpen ? `${disc.availability.total_open_sites} site(s) open!` : "Currently sold out"}<br/><a href="${escapeHtml(d.official_url)}" target="_blank" rel="noopener">Official Park Map ↗</a>`)
       .addTo(disc.markersLayer);
-    disc.map.setView([d.lat, d.lon], 13);
+    if (shouldFit) {
+      disc.map.setView([d.lat, d.lon], 13);
+      disc.mapFittedKey = fitKey;
+    }
   }
 
   // Checklist

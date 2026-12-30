@@ -17,6 +17,8 @@ const state = {
   previewDetails: null,
   selectedSiteIds: new Set(),
   previewMap: null,
+  previewMapMode: null,
+  previewMapFittedKey: "",
   previewBaseLayer: null,
   previewMarkersLayer: null,
   previewLayerKey: "sat",
@@ -790,13 +792,41 @@ function getFilteredPreviewSites() {
   });
 }
 
-function ensurePreviewMap(lat, lon) {
+function ensurePreviewMap(lat, lon, isSvgMode = false) {
+  const desiredMode = isSvgMode ? "svg" : "geo";
+  const mapEl = $("preview-map");
+  if (mapEl) mapEl.classList.toggle("svg-mode", isSvgMode);
+  const toggleEl = $("pv-layer-toggle");
+  if (toggleEl) toggleEl.classList.toggle("hidden", isSvgMode);
+  const svgBadge = $("pv-svg-badge");
+  if (svgBadge) svgBadge.classList.toggle("hidden", !isSvgMode);
+
+  if (state.previewMap && state.previewMapMode !== desiredMode) {
+    state.previewMap.remove();
+    state.previewMap = null;
+    state.previewBaseLayer = null;
+    state.previewMarkersLayer = null;
+    state.previewMapFittedKey = "";
+  }
   if (!state.previewMap) {
-    state.previewMap = L.map("preview-map", { zoomControl: true }).setView([lat, lon], 14);
-    state.previewBaseLayer = makeBaseLayer(state.previewLayerKey).addTo(state.previewMap);
+    if (isSvgMode) {
+      state.previewMap = L.map("preview-map", {
+        crs: L.CRS.Simple,
+        zoomControl: true,
+        minZoom: -2,
+        maxZoom: 3,
+        zoomSnap: 0.25,
+      });
+    } else {
+      state.previewMap = L.map("preview-map", { zoomControl: true }).setView([lat ?? 39.55, lon ?? -105.78], 14);
+      state.previewBaseLayer = makeBaseLayer(state.previewLayerKey).addTo(state.previewMap);
+    }
+    state.previewMapMode = desiredMode;
     state.previewMarkersLayer = L.layerGroup().addTo(state.previewMap);
   }
-  state.previewMap.setView([lat, lon], 14);
+  if (!isSvgMode && lat != null && lon != null) {
+    state.previewMap.setView([lat, lon], 14);
+  }
   setTimeout(() => state.previewMap && state.previewMap.invalidateSize(), 120);
 }
 
@@ -811,16 +841,78 @@ function renderSitePickerAndMarkers() {
     : (eqLen > 0 ? `Fits ${eqLen}ft` : "Fits setup");
 
   const hasSites = (d.campsites || []).length > 0;
+  const isSvgMode = d.map_mode === "svg" && Boolean(d.svg_map_url) && d.svg_width > 0 && d.svg_height > 0;
   $("site-picker-box").classList.toggle("hidden", !hasSites);
   $("pv-legend").classList.toggle("hidden", !d.has_site_map);
   $("pv-no-sitemap").classList.toggle("hidden", d.has_site_map);
 
+  ensurePreviewMap(d.lat, d.lon, isSvgMode);
+
   // Render map pins
   if (state.previewMap && state.previewMarkersLayer) {
     state.previewMarkersLayer.clearLayers();
+    const fitKey = `${d.provider}:${d.facility_id}:${isSvgMode ? "svg" : "geo"}`;
+    const shouldFit = state.previewMapFittedKey !== fitKey;
     const bounds = [];
 
-    if (d.has_site_map) {
+    if (isSvgMode) {
+      const W = Number(d.svg_width);
+      const H = Number(d.svg_height);
+      const svgBounds = [[0, 0], [H, W]];
+      L.imageOverlay(d.svg_map_url, svgBounds).addTo(state.previewMarkersLayer);
+
+      for (const am of (d.map_amenities || [])) {
+        if (am.map_x == null || am.map_y == null) continue;
+        L.circleMarker([H - Number(am.map_y), Number(am.map_x)], {
+          radius: 3.5,
+          color: "#1e293b",
+          weight: 1,
+          fillColor: "#f8fafc",
+          fillOpacity: 0.85,
+        }).bindTooltip(escapeHtml(am.label || "Amenity"), { direction: "top" })
+          .addTo(state.previewMarkersLayer);
+      }
+
+      for (const site of d.campsites) {
+        if (site.map_x == null || site.map_y == null) continue;
+        const fit = siteFitsEquipment(site);
+        const sel = state.selectedSiteIds.has(Number(site.id));
+        const marker = L.circleMarker([H - Number(site.map_y), Number(site.map_x)], {
+          radius: sel ? 9 : (fit ? 7 : 5),
+          color: sel ? "#1d4ed8" : (fit ? "#065f46" : "#334155"),
+          weight: sel ? 3 : 2,
+          fillColor: sel ? "#3b82f6" : (fit ? "#10b981" : "#64748b"),
+          fillOpacity: sel ? 0.96 : (fit ? 0.9 : 0.65),
+        });
+        const metaParts = [
+          site.loop ? `Loop: ${escapeHtml(site.loop)}` : "",
+          site.max_length ? `Max: ${site.max_length}ft` : "",
+          site.driveway_entry ? escapeHtml(site.driveway_entry) : "",
+          (site.hookups || []).length ? escapeHtml(site.hookups.join(", ")) : "",
+        ].filter(Boolean).join(" • ");
+        const imgHtml = site.photo_url
+          ? `<img class="site-pop-img" src="${escapeHtml(site.photo_url)}" loading="lazy" onclick="openLightbox('${escapeHtml(site.photo_url)}', 'Site ${escapeHtml(site.name)}')" onerror="this.style.display='none'" />`
+          : "";
+        marker.bindTooltip(`Site ${escapeHtml(site.name)}`, { direction: "top" });
+        marker.bindPopup(`
+          <div>
+            ${imgHtml}
+            <div class="site-pop-title">Site ${escapeHtml(site.name)}</div>
+            <div class="site-pop-meta">${escapeHtml(site.type || "")}${metaParts ? "<br/>" + metaParts : ""}</div>
+            <div class="site-pop-actions">
+              <button type="button" class="btn ${sel ? "btn-danger" : "btn-primary"} btn-xs" onclick="toggleSiteSelection(${site.id})">
+                ${sel ? "Remove" : "Watch Site"}
+              </button>
+              <a class="btn btn-secondary btn-xs" href="${escapeHtml(site.booking_url)}" target="_blank" rel="noopener">Book ↗</a>
+            </div>
+          </div>`);
+        marker.addTo(state.previewMarkersLayer);
+      }
+      if (shouldFit) {
+        state.previewMap.fitBounds(svgBounds, { padding: [12, 12] });
+        state.previewMapFittedKey = fitKey;
+      }
+    } else if (d.has_site_map) {
       for (const site of d.campsites) {
         if (site.lat == null || site.lon == null) continue;
         const fit = siteFitsEquipment(site);
@@ -855,8 +947,9 @@ function renderSitePickerAndMarkers() {
         marker.addTo(state.previewMarkersLayer);
         bounds.push([site.lat, site.lon]);
       }
-      if (bounds.length > 1) {
+      if (shouldFit && bounds.length > 1) {
         state.previewMap.fitBounds(bounds, { padding: [26, 26], maxZoom: 17 });
+        state.previewMapFittedKey = fitKey;
       }
     } else if (d.lat != null && d.lon != null) {
       L.circleMarker([d.lat, d.lon], {
@@ -867,7 +960,10 @@ function renderSitePickerAndMarkers() {
         fillOpacity: 0.9,
       }).bindPopup(`<strong>${escapeHtml(d.name)}</strong><br/><a href="${escapeHtml(d.official_url)}" target="_blank" rel="noopener">Open Official Map ↗</a>`)
         .addTo(state.previewMarkersLayer);
-      state.previewMap.setView([d.lat, d.lon], 13);
+      if (shouldFit) {
+        state.previewMap.setView([d.lat, d.lon], 13);
+        state.previewMapFittedKey = fitKey;
+      }
     }
   }
 
@@ -930,8 +1026,8 @@ async function loadParkPreview(provider, facilityId) {
     if (d.lat != null && d.lon != null) {
       $("pv-gmaps").href = `https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lon}`;
       $("pv-gmaps").classList.remove("hidden");
-      ensurePreviewMap(d.lat, d.lon);
     }
+    ensurePreviewMap(d.lat, d.lon, d.map_mode === "svg");
     if (d.map_url || d.official_url) {
       $("pv-official").href = d.map_url || d.official_url;
       $("pv-official").classList.remove("hidden");

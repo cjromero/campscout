@@ -913,6 +913,20 @@ td a:hover { text-decoration: underline; }
   overflow: hidden;
   background: #0b120f;
 }
+.leaflet-box.svg-mode {
+  background: #e9e4cd;
+}
+.svg-map-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #a7f3d0;
+  background: rgba(47, 158, 111, 0.16);
+  border: 1px solid rgba(110, 231, 183, 0.4);
+}
 .leaflet-box-lg { height: 420px; }
 
 /* Dark Leaflet popup styling */
