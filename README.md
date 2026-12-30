@@ -19,7 +19,10 @@ docker compose up -d --build
 
 Open **`http://localhost:8080`** (or `http://<server-ip>:8080`).
 
-> **About Docker in this repo:** This repository stores the Docker build recipe (`Dockerfile`, `docker-compose.yml`, `docker-compose.proxy.yml`, `deploy/caddy/`) — **not** the compiled Docker image binary. Running `docker compose up -d --build` builds the image locally from source.
+> **Pre-built Docker images:** Every push to `main` runs unit tests and publishes a multi-arch (`amd64`/`arm64`) image to **`ghcr.io/cjromero/campscout:latest`** via GitHub Actions. You can either build locally (`docker compose up -d --build`) or pull the pre-built image:
+> ```bash
+> docker pull ghcr.io/cjromero/campscout:latest
+> ```
 
 ---
 

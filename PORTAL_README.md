@@ -6,10 +6,22 @@
 
 ## Docker Setup (Repo vs. Image)
 
-- **What is in this Git repo:** The Docker build recipe (`Dockerfile`, `docker-compose.yml`, `docker-compose.proxy.yml`, `.env.example`, and `deploy/caddy/`).
-- **What is NOT in this Git repo:** The compiled Docker image layers (built locally from source with `--build`) and runtime data (`data/`, `secrets.env`, `*.db`, `.env`).
+- **What is in this Git repo:** The Docker build recipe (`Dockerfile`, `docker-compose.yml`, `docker-compose.proxy.yml`, `.env.example`, and `deploy/caddy/`) plus a GitHub Actions workflow (`.github/workflows/docker.yaml`) that tests and publishes multi-arch (`amd64`/`arm64`) images to **`ghcr.io/cjromero/campscout:latest`**.
+- **What is NOT in this Git repo:** Compiled image layers and runtime data (`data/`, `secrets.env`, `*.db`, `.env`).
 
-### Quick Start (Any Machine)
+### Option A: Pull the Pre-Built Image (GHCR)
+
+```bash
+docker run -d --name camply-portal --restart unless-stopped \
+  -p 8080:8080 \
+  -e TZ=America/Denver \
+  -v "$(pwd)/data:/data" \
+  ghcr.io/cjromero/campscout:latest
+```
+
+*(Note: After the first workflow run, ensure the package visibility in GitHub → Packages → `campscout` is set to **Public** if others will pull it without logging in.)*
+
+### Option B: Build Locally with Docker Compose
 
 ```bash
 git clone https://github.com/cjromero/campscout.git
