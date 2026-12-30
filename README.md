@@ -1,176 +1,95 @@
-<div align="center">
-<a href="https://github.com/juftin/camply">
-  <img src="https://raw.githubusercontent.com/juftin/camply/main/docs/_static/camply.svg"
-    width="400" height="400" alt="camply">
-</a>
-</div>
+# ⛺ CampScout
 
-**`camply`**, the campsite finder ⛺️, is a tool to help you book a campsite online. Finding
-reservations at sold out campgrounds can be tough. That's where camply comes in. It searches
-thousands of campgrounds across the ~~USA~~ world via the APIs of booking services like
-[recreation.gov](https://recreation.gov). It continuously checks for cancellations and
-availabilities to pop up - once a campsite becomes available, camply sends you a notification
-to book your spot!
+**CampScout** is a self-hosted, mobile-friendly Docker web portal for finding available campsites, exploring interactive park maps, and running continuous cancellation watches with **Home Assistant** and **Email (SMTP)** alerts.
+
+Built on top of [`juftin/camply`](https://github.com/juftin/camply) (`0.34.4`), CampScout extends it with a check-first **Find & Book** workflow, interactive GPS & vector SVG campground maps, Western US & Canadian state/provincial park providers, typical monthly weather normals, distance/driving directions from home, and a full browser-based portal for managing watches and notifications.
 
 ---
 
----
+## Quick Start (Docker)
 
-<p align="center">
-  <a href="https://github.com/juftin/camply"><img src="https://img.shields.io/pypi/v/camply?color=blue&label=camply" alt="PyPI"></a>
-  <a href="https://pypi.python.org/pypi/camply/"><img src="https://img.shields.io/pypi/pyversions/camply" alt="PyPI - Python Version"></a>
-  <a href="https://hub.docker.com/r/juftin/camply"><img src="https://img.shields.io/docker/v/juftin/camply?color=blue&label=docker&logo=docker" alt="Docker Image Version"></a>
-  <a href="https://github.com/juftin/camply/blob/main/LICENSE"><img src="https://img.shields.io/github/license/juftin/camply?color=blue&label=License" alt="GitHub License"></a>
-  <a href="https://github.com/juftin/camply/actions/workflows/test.yaml?query=branch%3Amain"><img src="https://github.com/juftin/camply/actions/workflows/test.yaml/badge.svg?branch=main" alt="Testing Status"></a>
-  <a href="https://github.com/go-task/task"><img src="https://img.shields.io/badge/task---?message=task&logo=task&color=teal&labelColor=grey" alt="task"></a>
-  <a href="https://github.com/astral-sh/uv"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json" alt="uv"></a>
-  <a href="https://github.com/pre-commit/pre-commit"><img src="https://img.shields.io/badge/pre--commit-enabled-lightgreen?logo=pre-commit" alt="pre-commit"></a>
-  <a href="https://juftin.github.io/camply/"><img src="https://img.shields.io/static/v1?message=docs&color=526CFE&logo=Material+for+MkDocs&logoColor=FFFFFF&label=" alt="docs"></a>
-  <a href="https://github.com/semantic-release/semantic-release"><img src="https://img.shields.io/badge/%20%20%F0%9F%93%A6%F0%9F%9A%80-semantic--release-e10079.svg" alt="semantic-release"></a>
-  <a href="https://gitmoji.dev"><img src="https://img.shields.io/badge/gitmoji-%20😜%20😍-FFDD67.svg" alt="Gitmoji"></a>
-</p>
+The **SQLite** database runs **inside** the container — no separate database server is required. Persistent data lives outside the container at `${CAMPLY_DATA_DIR:-./data}`:
 
-## [Check Out The Docs](https://juftin.com/camply/)
-
-## Installing
-
-Install camply via `pip` or [pipx](https://github.com/pypa/pipx):
-
-```commandline
-pipx install camply
+```bash
+git clone https://github.com/cjromero/campscout.git
+cd campscout
+cp .env.example .env   # optional: set TZ, CAMPLY_PORT, or CAMPLY_DATA_DIR
+docker compose up -d --build
 ```
 
-## Usage
+Open **`http://localhost:8080`** (or `http://<server-ip>:8080`).
 
-Search for a specific recreation area (recreation areas contain campgrounds):
-
-```commandline
-camply recreation-areas --search "Glacier National Park"
-```
-
-Search for campgrounds (campgrounds contain campsites):
-
-```commandline
-camply campgrounds --search "Fire Lookout Towers" --state CA
-```
-
-Search for available campsites, get a notification whenever one becomes
-available, and continue searching after the first one is found. The below command
-is using `silent` notifications as an example but camply also supports `Email`,
-`Slack`, `Twilio` (SMS), `Pushover`, `Pushbullet`, `Ntfy`, `Apprise`, `Telegram`,
-and `Webhook`.
-
-```commandline
-camply campsites \
-    --rec-area 2725 \
-    --start-date 2023-07-10 \
-    --end-date 2023-07-18 \
-    --notifications silent \
-    --search-forever
-```
-
-## Providers
-
-camply works with a number of providers. A "provider" is an online booking
-service that lists camping and recreation inventory.
-
-- **`RecreationDotGov`**: Searches on [Recreation.gov](https://recreation.gov) for Campsites (default provider)
-- **`Yellowstone`**: Searches on [YellowstoneNationalParkLodges.com](https://yellowstonenationalparklodges.com) for
-  Campsites
-- **`ReserveCalifornia`**: Searches on [ReserveCalifornia.com](https://reservecalifornia.com) for Campsites (California
-  State Parks)
-- **`GoingToCamp`**: Searches on [GoingToCamp](https://goingtocamp.com) for Campsites
-    - Parks Canada - Canada National Parks - [reservation.pc.gc.ca](https://reservation.pc.gc.ca/)
-    - Washington State Parks - Washington, USA - [washington.goingtocamp.com](https://washington.goingtocamp.com)
-    - Wisconsin State Parks - Wisconsin, USA - [wisconsin.goingtocamp.com](https://wisconsin.goingtocamp.com)
-    - Michigan State Parks - Michigan, USA - [midnrreservations.com](https://midnrreservations.com/)
-    - BC Parks - British Columbia, CA - [camping.bcparks.ca](https://camping.bcparks.ca)
-    - Maryland State Parks - Maryland, USA - [parkreservations.maryland.gov](https://parkreservations.maryland.gov)
-    - Nova Scotia Parks - Nova Scotia, CA - [novascotia.goingtocamp.com](https://novascotia.goingtocamp.com)
-    - Manitoba Parks - Manitoba, CA - [manitoba.goingtocamp.com](https://manitoba.goingtocamp.com)
-    - New Brunswick Provincial Parks - New Brunswick, CA - [parcsnbparks.info](https://www.parcsnbparks.info/)
-    - Newfoundland & Labrador Provincial Parks - Newfoundland and Labrador, CA - [nlcamping.ca](https://nlcamping.ca)
-    - Long Point Region - Ontario, CA - [longpoint.goingtocamp.com](https://longpoint.goingtocamp.com)
-    - Algonquin Highlands - Ontario, CA - [ahtrails.ca](https://ahtrails.ca)
-    - Maitland Valley, Ontario, CA - [maitlandvalley.goingtocamp.com](https://maitlandvalley.goingtocamp.com)
-    - Saugeen Valley - Ontario, CA - [saugeen.goingtocamp.com](https://saugeen.goingtocamp.com)
-    - St. Clair Region - Ontario, CA - [stclair.goingtocamp.com](https://stclair.goingtocamp.com)
-    - Tacoma Power Parks, Washington, USA - [tacomapower.goingtocamp.com](https://tacomapower.goingtocamp.com)
-    - Gatineau Park - Ontario-Quebec, CA - [reservations.ncc-ccn.gc.ca](https://reservations.ncc-ccn.gc.ca)
-- **`AlabamaStateParks`**: Searches on [ReserveAlaPark.com](https://reservealapark.com) for Campsites
-- **`ArizonaStateParks`**: Searches on [AZStateParks.com](https://azstateparks.com) for Campsites
-- **`FloridaStateParks`**: Searches on [FloridaStateParks.org](https://www.reserve.floridastateparks.org) for Campsites
-- **`MinnesotaStateParks`**: Searches on [ReserveMN.usedirect.com](https://reservemn.usedirect.com) for Campsites
-- **`MissouriStateParks`**: Searches on [icampmo1.usedirect.com](https://icampmo1.usedirect.com) for Campsites
-- **`OhioStateParks`**: Searches on [ReserveOhio.com](https://reserveohio.com) for Campsites
-- **`VirginiaStateParks`**: Searches on [ReserveVAParks.com](https://reservevaparks.com) for Campsites
-- **`NorthernTerritory`**: Searches the [Australian Northern Territory](https://parkbookings.nt.gov.au) for Campsites
-- **`FairfaxCountyParks`**: Searches on [fairfax.usedirect.com](https://fairfax.usedirect.com) for Campsites (Virginia)
-- **`MaricopaCountyParks`**: Searches on [MaricopaCountyParks.org](https://maricopacountyparks.org) for Campsites (Arizona)
-- **`OregonMetro`**: Searches on [OregonMetro.gov](https://oregonmetro.gov) for Campsites (Portland Metro)
-- **`ReserveAmerica`**: Searches on [ReserveAmerica.com](https://www.reserveamerica.com) for State & County Park Campsites
-- **`ColoradoStateParks`**: Searches on [CPWShop.com](https://www.cpwshop.com) / ReserveAmerica for Colorado State Parks Campsites
-- **`LarimerCounty`**: Searches on [LarimerCamping.com](https://www.larimercamping.com/unifSearch.do) for Larimer County Parks Campsites (Colorado)
-- **`RecreationDotGovTicket`**: Searches on [Recreation.gov](https://recreation.gov) for Tickets and Tours
-- **`RecreationDotGovTimedEntry`**: Searches on [Recreation.gov](https://recreation.gov) for Timed Entries
-
-Run **`camply providers`** to list current providers and visit the [Providers](https://juftin.com/camply/providers/)
-section in the docs to learn more.
-
-## Documentation
-
-Head over to the [camply documentation](https://juftin.com/camply/) to see what you can do!
-
-```console
-❯ camply --help
-
- Usage: camply [OPTIONS] COMMAND [ARGS]...
-
- Welcome to camply, the campsite finder.
- Finding reservations at sold out campgrounds can be tough. That's where camply comes in. It searches the
- APIs of booking services like https://recreation.gov (which indexes thousands of campgrounds across the
- USA) to continuously check for cancellations and availabilities to pop up. Once a campsite becomes
- available, camply sends you a notification to book your spot!
-
-
- visit the camply documentation at https://juftin.com/camply
-
-╭─ Options ──────────────────────────────────────────────────────────────────────────────────────────────╮
-│                                                                                                        │
-│  --debug/--no-debug             Enable extra debugging output                                          │
-│  --provider              TEXT   Camping Search Provider. Defaults to 'RecreationDotGov'                │
-│  --version                      Show the version and exit.                                             │
-│  --help                         Show this message and exit.                                            │
-│                                                                                                        │
-╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-╭─ Commands ─────────────────────────────────────────────────────────────────────────────────────────────╮
-│                                                                                                        │
-│  campgrounds              Search for Campgrounds (inside of Recreation Areas) and list them            │
-│  campsites                Find Available Campsites with Custom Search Criteria                         │
-│  configure                Set up camply configuration file with an interactive console                 │
-│  equipment-types          Get a list of supported equipment                                            │
-│  list-campsites           List campsite IDs for a given campground or recreation area                  │
-│  providers                List the different camply providers                                          │
-│  recreation-areas         Search for Recreation Areas and list them                                    │
-│  test-notifications       Test your notification provider setup                                        │
-│  tui                      Open Textual TUI.                                                            │
-│                                                                                                        │
-╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-```
-
-## Contributing
-
-Camply doesn't support your favorite campsite booking provider yet? Consider
-[contributing](https://juftin.com/camply/contributing/) 😉.
-
-<br/>
-
-Recreation data provided by [**Recreation.gov**](https://ridb.recreation.gov/)
+> **About Docker in this repo:** This repository stores the Docker build recipe (`Dockerfile`, `docker-compose.yml`, `docker-compose.proxy.yml`, `deploy/caddy/`) — **not** the compiled Docker image binary. Running `docker compose up -d --build` builds the image locally from source.
 
 ---
 
+## Key Features
+
+- **Find & Book (Check-First Flow):** Set equipment type/length at the top, pick a **Region → Park Type → searchable Park / Campground**, check live availability for your exact dates, and either **Book Now ↗** or launch a cancellation watch with one click.
+- **Interactive Park & Campsite Maps:**
+  - **National Parks (`Recreation.gov`):** Hybrid satellite & topo Leaflet map with per-campsite GPS pins, site photos, driveway length, hookups, and click-to-watch selection.
+  - **Colorado State Parks (`ReserveAmerica`):** Official vector **SVG park maps** rendered in Leaflet (`L.CRS.Simple`) with exact `(x, y)` campsite pins, amenity markers, loop/hookup/length attributes, and `540×360` per-site photos.
+  - **Region Map:** Always-visible square hybrid satellite overview map showing your selected campground.
+- **Campground Insights:**
+  - **Typical High & Low Temperatures:** 5-year monthly averages (°F) and elevation via the keyless **Open-Meteo Archive API** (cached 30 days in SQLite), with a click-to-expand 12-month grid highlighting your trip month(s).
+  - **Distance & Directions from Home:** Configure home **Latitude / Longitude** in Settings (with quick links to look up coordinates by address and verify your pin on Google Maps) for straight-line distance pills and driving directions.
+  - **Amenities & Cancellation Policies:** Electric, fresh water, and dump station summaries plus provider-specific cancellation policy notes.
+- **Watches Dashboard:** Unified color-coded status cards (`found`, `running`, `stopped`, `error`, `expired`), top-bar clickable status counters, locked campground location on edit, found-site booking links, and live SSE log streaming.
+- **Global Notification Controls:**
+  - **Home Assistant:** Select specific mobile devices, TVs, and/or **Web Portal** (`persistent_notification`), choose **Persistent** vs **Notify & go away**, Android channel, priority, action buttons, watch error / portal health panel alerts, and optional `campscout_site_found` events.
+  - **Email (SMTP):** Multipart **HTML + plain-text** alerts with styled **Book Now ↗** / **Open CampScout** buttons, grouped digests, priority headers, and SSL/STARTTLS presets.
+  - **Other channels:** `ntfy`, `Pushover`, `Webhook`, and `silent`.
+  - **Shared global options:** Quiet hours, re-alert cooldown, notify on first check, deduplication (offline state), and alert prefix/priority/grouping.
+- **Daily Portal Health Checks:** Background check across all 14 campground portals with a live green/red status table and manual **Verify All Portals** button in Settings.
+- **Mobile-Friendly UI:** Responsive layouts for phones and tablets with no-cache HTML delivery so updates show up cleanly on reload.
+
 ---
 
-<br/>
+## Supported Regions & Providers
 
-[<p align="center" ><img src="https://raw.githubusercontent.com/juftin/juftin/main/static/juftin.png" width="120" height="120"  alt="juftin logo"> </p>](https://github.com/juftin)
+| Region | Agencies / Providers |
+|---|---|
+| **Colorado (CO)** | Recreation.gov (Federal), Colorado State Parks (ReserveAmerica, incl. interactive SVG maps), Larimer County |
+| **Arizona (AZ)** | Recreation.gov, Arizona State Parks (UseDirect) |
+| **New Mexico (NM)** | Recreation.gov, New Mexico State Parks (ReserveAmerica) |
+| **Utah (UT)** | Recreation.gov, Utah State Parks (ReserveAmerica) |
+| **Nevada (NV)** | Recreation.gov, ReserveNevada (UseDirect) |
+| **California (CA)** | Recreation.gov, ReserveCalifornia (UseDirect) |
+| **Oregon (OR)** | Recreation.gov, Oregon State Parks (ReserveAmerica), Oregon Metro (UseDirect) |
+| **Idaho (ID)** | Recreation.gov |
+| **Wyoming (WY)** | Recreation.gov, Yellowstone, Wyoming State Parks (UseDirect) |
+| **Montana (MT)** | Recreation.gov, Montana State Parks (ReserveAmerica) |
+| **Washington (WA)** | Recreation.gov, Washington State Parks & Tacoma Power (GoingToCamp) |
+| **British Columbia (BC)** | Parks Canada & BC Parks (GoingToCamp) |
+| **Alberta (AB)** | Parks Canada (GoingToCamp) |
+
+---
+
+## Persistent Data & Storage
+
+All runtime state is stored under `${CAMPLY_DATA_DIR:-./data}` (mounted to `/data` inside the container) and excluded from Git:
+- `camply_portal.db` — SQLite DB (watches, settings, cached campground info, SVG maps, climate normals, portal health)
+- `secrets.env` — Home Assistant token, SMTP password, optional provider keys (`0600`)
+- `state/` — `*_found.json` deduplication state files
+- `logs/` — rotated per-watch `.log` files
+
+> Keep `camply_portal.db` on local disk rather than SMB/CIFS shares to avoid SQLite file-locking issues.
+
+---
+
+## Testing
+
+Offline mocked unit tests run inside an ephemeral container so `pytest` stays out of the production image:
+
+```bash
+bash scripts/run_tests.sh
+```
+
+Covers Western US & Canada providers, region/park lookup, availability checks, cancellation policies, amenity parsing, Haversine distance & Google Maps directions URLs, geocoding, Open-Meteo climate normals, ReserveAmerica SVG sanitization/parsing, Home Assistant & HTML email notifications, and watch status transitions.
+
+---
+
+## More Documentation
+
+- Detailed deployment, reverse proxy (`http://camp.internal`), Home Assistant, and SMTP setup guide: **[`PORTAL_README.md`](PORTAL_README.md)**
+- Upstream `camply` CLI documentation & license: **[`juftin/camply`](https://github.com/juftin/camply)** (MIT License)
