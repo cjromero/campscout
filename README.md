@@ -6,6 +6,21 @@ Built on top of [`juftin/camply`](https://github.com/juftin/camply) (`0.34.4`), 
 
 ---
 
+## Screenshots
+
+### Find & Book — Region Selection & Hybrid Satellite Map
+![CampScout Find & Book](docs/screenshots/find-and-book.png)
+
+### Interactive Colorado State Park SVG Map (Mueller State Park)
+![CampScout Interactive SVG Park Map](docs/screenshots/svg-park-map.png)
+
+### Watches Dashboard & Mobile View
+| Watches Dashboard | Mobile Interactive Map |
+| :---: | :---: |
+| ![CampScout Watches](docs/screenshots/watches.png) | <img src="docs/screenshots/mobile-map.png" alt="CampScout Mobile Map" width="260" /> |
+
+---
+
 ## Quick Start (Docker)
 
 The **SQLite** database runs **inside** the container — no separate database server is required. Persistent data lives outside the container at `${CAMPLY_DATA_DIR:-./data}`:
