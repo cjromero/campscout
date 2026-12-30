@@ -695,3 +695,43 @@ class LarimerCounty(ReserveAmerica):
     contract_code = ReserveAmericaConfig.LARIMER_CONTRACT
     verifiable_only = True
     booking_base_url = ReserveAmericaConfig.LARIMER_BASE_URL
+
+
+class UtahStateParks(ReserveAmerica):
+    """
+    Utah State Parks (via ReserveAmerica)
+    """
+
+    state_code = "UT"
+    contract_code = "UT"
+    verifiable_only = True
+
+
+class MontanaStateParks(ReserveAmerica):
+    """
+    Montana State Parks (via ReserveAmerica)
+    """
+
+    state_code = "MT"
+    contract_code = "MT"
+    verifiable_only = True
+
+
+class OregonStateParks(ReserveAmerica):
+    """
+    Oregon State Parks (via ReserveAmerica)
+    """
+
+    state_code = "OR"
+    contract_code = "OR"
+    verifiable_only = True
+
+
+class NewMexicoStateParks(ReserveAmerica):
+    """
+    New Mexico State Parks (via ReserveAmerica)
+    """
+
+    state_code = "NM"
+    contract_code = "NM"
+    verifiable_only = True

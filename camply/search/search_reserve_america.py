@@ -14,7 +14,11 @@ from camply.containers.data_containers import ListedCampsite
 from camply.providers.reserve_america import (
     ColoradoStateParks,
     LarimerCounty,
+    MontanaStateParks,
+    NewMexicoStateParks,
+    OregonStateParks,
     ReserveAmerica,
+    UtahStateParks,
 )
 from camply.search.base_search import BaseCampingSearch
 from camply.utils import logging_utils, make_list
@@ -174,3 +178,35 @@ class SearchLarimerCounty(SearchReserveAmerica):
     """
 
     provider_class = LarimerCounty
+
+
+class SearchUtahStateParks(SearchReserveAmerica):
+    """
+    Searches on ReserveAmerica for Utah State Parks Campsites
+    """
+
+    provider_class = UtahStateParks
+
+
+class SearchMontanaStateParks(SearchReserveAmerica):
+    """
+    Searches on ReserveAmerica for Montana State Parks Campsites
+    """
+
+    provider_class = MontanaStateParks
+
+
+class SearchOregonStateParks(SearchReserveAmerica):
+    """
+    Searches on ReserveAmerica for Oregon State Parks Campsites
+    """
+
+    provider_class = OregonStateParks
+
+
+class SearchNewMexicoStateParks(SearchReserveAmerica):
+    """
+    Searches on ReserveAmerica for New Mexico State Parks Campsites
+    """
+
+    provider_class = NewMexicoStateParks

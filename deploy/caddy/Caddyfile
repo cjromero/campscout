@@ -1,0 +1,11 @@
+# Shared LAN reverse proxy
+# Add additional *.internal services below as you deploy more containers on the `proxy` network.
+
+http://camp.internal {
+    reverse_proxy camply-portal:8080
+}
+
+# Fallback for direct IP access on port 80
+:80 {
+    reverse_proxy camply-portal:8080
+}

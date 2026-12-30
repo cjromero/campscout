@@ -52,6 +52,7 @@ class EmailConfig:
     EMAIL_PASSWORD: Optional[str] = getenv("EMAIL_PASSWORD", None)
     DEFAULT_SMTP_PORT: int = 465
     EMAIL_SMTP_PORT: int = int(getenv("EMAIL_SMTP_PORT", DEFAULT_SMTP_PORT))
+    EMAIL_USE_STARTTLS: Optional[str] = getenv("EMAIL_USE_STARTTLS", None)
 
     ENVIRONMENT_VARIABLE_NAMES: List[str] = [
         "EMAIL_TO_ADDRESS",
@@ -63,6 +64,71 @@ class EmailConfig:
         f"EMAIL_FROM_ADDRESS (default: {DEFAULT_FROM_ADDRESS})",
         f'EMAIL_SUBJECT_LINE (default: "{DEFAULT_SUBJECT_LINE}")',
         f"EMAIL_SMTP_PORT (default: {DEFAULT_SMTP_PORT})",
+        "EMAIL_USE_STARTTLS (default: auto for port 587)",
+    ]
+
+
+class HomeAssistantConfig:
+    """
+    Home Assistant Notification Config Class
+    """
+
+    HA_URL: Optional[str] = getenv("HA_URL", None)
+    HA_TOKEN: Optional[str] = getenv("HA_TOKEN", None)
+    DEFAULT_NOTIFY_SERVICES: str = "notify"
+    HA_NOTIFY_SERVICES: str = getenv("HA_NOTIFY_SERVICES", DEFAULT_NOTIFY_SERVICES)
+    HA_GROUPED_ALERTS: bool = getenv("HA_GROUPED_ALERTS", "true").lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    HA_VERIFY_SSL: bool = getenv("HA_VERIFY_SSL", "true").lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    HA_TITLE_PREFIX: str = getenv("HA_TITLE_PREFIX", "CampScout")
+    HA_MOBILE_PRIORITY: str = getenv("HA_MOBILE_PRIORITY", "high").strip().lower()
+    HA_MOBILE_STICKY: bool = getenv("HA_MOBILE_STICKY", "true").lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    HA_MOBILE_CHANNEL: str = getenv("HA_MOBILE_CHANNEL", "CampScout").strip()
+    HA_ACTION_BUTTONS: bool = getenv("HA_ACTION_BUTTONS", "true").lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    HA_FIRE_EVENT: bool = getenv("HA_FIRE_EVENT", "false").lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    HA_PORTAL_URL: str = getenv("HA_PORTAL_URL", "http://camp.internal").strip()
+
+    ENVIRONMENT_VARIABLE_NAMES: List[str] = [
+        "HA_URL",
+        "HA_TOKEN",
+    ]
+    OPTIONAL_ENVIRONMENT_VARIABLE: List[str] = [
+        f"HA_NOTIFY_SERVICES (default: {DEFAULT_NOTIFY_SERVICES})",
+        "HA_GROUPED_ALERTS (default: true)",
+        "HA_VERIFY_SSL (default: true)",
+        'HA_TITLE_PREFIX (default: "CampScout")',
+        'HA_MOBILE_PRIORITY (default: "high" — high|normal|silent)',
+        "HA_MOBILE_STICKY (default: true)",
+        'HA_MOBILE_CHANNEL (default: "CampScout")',
+        "HA_ACTION_BUTTONS (default: true)",
+        "HA_FIRE_EVENT (default: false)",
+        'HA_PORTAL_URL (default: "http://camp.internal")',
+        "CAMPLY_QUIET_HOURS_START (e.g. 22:00)",
+        "CAMPLY_QUIET_HOURS_END (e.g. 07:00)",
     ]
 
 

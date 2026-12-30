@@ -4,6 +4,7 @@ Notifications __init__ file
 
 from .apprise import AppriseNotifications
 from .email_notifications import EmailNotifications
+from .home_assistant import HomeAssistantNotifications
 from .multi_provider_notifications import CAMPSITE_NOTIFICATIONS, MultiNotifierProvider
 from .pushbullet import PushbulletNotifications
 from .pushover import PushoverNotifications
@@ -14,6 +15,7 @@ from .twilio import TwilioNotifications
 
 __all__ = [
     "AppriseNotifications",
+    "HomeAssistantNotifications",
     "PushbulletNotifications",
     "PushoverNotifications",
     "TelegramNotifications",

@@ -1,0 +1,13 @@
+# Optional compose override to connect camply-portal to an external Caddy reverse proxy network.
+# Usage:
+#   docker network create proxy
+#   docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build
+services:
+  camply-portal:
+    networks:
+      - default
+      - proxy
+
+networks:
+  proxy:
+    external: true

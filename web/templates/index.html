@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampScout — Campsite Finder &amp; Cancellation Watcher</title>
+  <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">⛺</span>
+      <div>
+        <h1>CampScout</h1>
+        <p class="subtitle">Campsite Finder &amp; Cancellation Watcher</p>
+      </div>
+    </div>
+    <div class="topbar-status">
+      <div id="notif-status-pills" class="status-pills">
+        <span class="pill pill-muted">Alerts: checking...</span>
+      </div>
+      <div id="watch-status-pills" class="status-pills">
+        <button type="button" class="pill pill-blue pill-btn" data-jump-watches>0 running</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="navtabs">
+    <button class="tab active" data-tab="discover">Find &amp; Book</button>
+    <button class="tab" data-tab="searches">Watches <span id="tab-watch-count" class="tab-badge">0</span></button>
+    <button class="tab" data-tab="settings">Settings</button>
+    <div class="nav-actions">
+      <button id="btn-start-all" class="btn btn-secondary btn-sm watches-only hidden">Start All</button>
+      <button id="btn-stop-all" class="btn btn-secondary btn-sm watches-only hidden">Stop All</button>
+      <button id="btn-new-search" class="btn btn-primary btn-sm watches-only hidden">+ New Watch</button>
+      <span id="settings-save-msg" class="muted settings-only hidden" style="font-size:12px;"></span>
+      <button id="btn-save-settings" class="btn btn-primary btn-sm settings-only hidden">Save Settings</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- FIND & BOOK (DEFAULT LANDING VIEW) -->
+    <section id="view-discover" class="view active">
+      <div class="discover-card">
+        <!-- Equipment Type & Length at the top -->
+        <div class="equipment-top-bar">
+          <label class="field">
+            <span>Equipment Type <button type="button" class="help-dot" data-tip="Filters out sites that don't accommodate your setup. Choose 'Any / None' to check all site types." aria-label="Help">?</button></span>
+            <select id="d-eq-type"></select>
+          </label>
+          <label class="field">
+            <span>Equipment Length (ft) <button type="button" class="help-dot" data-tip="Total length of your trailer or RV in feet. Set to 0 if length doesn't matter." aria-label="Help">?</button></span>
+            <input id="d-eq-len" type="number" min="0" value="25" />
+          </label>
+        </div>
+
+        <div class="discover-grid">
+          <div class="discover-col">
+            <h2 class="step-heading"><span class="step-num">1</span> Where do you want to camp?</h2>
+            <div class="form-grid" style="margin-bottom: 8px;">
+              <label class="field">
+                <span>Region / State / Province <button type="button" class="help-dot" data-tip="Choose your state or province to filter available park types and center the region map." aria-label="Help">?</button></span>
+                <select id="d-region"></select>
+              </label>
+              <label class="field">
+                <span>Park Type <button type="button" class="help-dot" data-tip="Filter parks by agency: National (Federal / Parks Canada), State / Provincial, County, or Misc." aria-label="Help">?</button></span>
+                <select id="d-category"></select>
+              </label>
+              <div class="field span-2">
+                <span id="d-park-select-label">Park / Campground</span>
+                <div id="d-park-combo" class="combo-wrap">
+                  <input id="d-park-input" type="text" placeholder="Loading parks…" autocomplete="off" disabled />
+                  <button type="button" id="d-park-clear" class="combo-btn combo-clear hidden" aria-label="Clear park" title="Clear">×</button>
+                  <button type="button" id="d-park-toggle" class="combo-btn combo-arrow" aria-label="Toggle park list" tabindex="-1" disabled>▾</button>
+                  <div id="d-park-dropdown" class="combo-list hidden" role="listbox"></div>
+                </div>
+              </div>
+            </div>
+            <div id="d-region-note" class="muted hidden" style="margin-bottom:8px;font-size:11.5px;padding:6px 9px;background:rgba(75,156,211,0.1);border:1px solid rgba(75,156,211,0.3);border-radius:6px;color:#bfdbfe;"></div>
+
+            <div class="lookup-box unified-lookup">
+              <div class="preset-label" style="margin-bottom:5px;">Or search across all park types / All US:</div>
+              <div class="lookup-row">
+                <input id="d-lookup-query" type="text" placeholder="Search any park (e.g., Ansel Watrous, Horsetooth, Mueller)..." autocomplete="off" />
+                <label class="inline-check all-states-toggle" title="Include federal parks outside selected region">
+                  <input id="d-lookup-all-states" type="checkbox" />
+                  <span>All US</span>
+                </label>
+                <button type="button" id="d-btn-lookup" class="btn btn-secondary btn-sm">Search</button>
+              </div>
+              <div id="d-lookup-results" class="lookup-results hidden"></div>
+              <div id="d-presets-wrap" class="preset-chips-wrap">
+                <span class="preset-label">Popular CO parks:</span>
+                <div id="d-preset-chips" class="chip-grid"></div>
+              </div>
+            </div>
+
+            <div id="d-selected-wrap" class="selected-parks hidden">
+              <span class="preset-label">Selected campground:</span>
+              <div id="d-selected-park" class="chip-grid"></div>
+            </div>
+
+            <!-- Region Map (updates immediately when a region or park is selected) -->
+            <div class="region-map-wrap">
+              <div class="map-toolbar">
+                <span id="d-region-map-status" class="muted">Region map</span>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <button type="button" id="d-btn-zoom-region" class="btn btn-ghost btn-xs">Zoom to Region</button>
+                  <div class="layer-toggle">
+                    <button type="button" class="btn btn-xs active" data-rlayer="sat">Satellite</button>
+                    <button type="button" class="btn btn-xs" data-rlayer="topo">Topo</button>
+                  </div>
+                </div>
+              </div>
+              <div id="d-region-map" class="leaflet-box region-map-box"></div>
+            </div>
+          </div>
+
+          <div class="discover-col">
+            <h2 class="step-heading"><span class="step-num">2</span> When are you going?</h2>
+            <div class="date-summary-bar">
+              <span id="d-date-summary">Select arrival and checkout dates below</span>
+            </div>
+            <div class="form-grid">
+              <label class="field">
+                <span>Arrival (Check-in)</span>
+                <input id="d-start-date" type="date" />
+              </label>
+              <label class="field">
+                <span>Checkout (Departure)</span>
+                <input id="d-end-date" type="date" />
+              </label>
+            </div>
+            <div class="cal-card" style="max-width: 100%;">
+              <div class="cal-header">
+                <button type="button" id="d-cal-prev" class="btn btn-ghost btn-xs">‹ Prev</button>
+                <strong id="d-cal-title" class="cal-title">Month Year</strong>
+                <button type="button" id="d-cal-next" class="btn btn-ghost btn-xs">Next ›</button>
+              </div>
+              <div class="cal-weekdays">
+                <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+              </div>
+              <div id="d-cal-days" class="cal-days"></div>
+            </div>
+            <div class="form-grid" style="margin-top: 8px;">
+              <label class="field checkbox-field span-2" style="padding-top: 4px;">
+                <input id="d-flexible" type="checkbox" />
+                <span>Allow shorter stays inside this window</span>
+                <button type="button" class="help-dot" data-tip="Leave unchecked to match ONLY your full check-in → checkout stay. Check to search e.g. any 2 consecutive nights inside a wider range." aria-label="Help">?</button>
+              </label>
+              <label class="field span-2 hidden" id="d-nights-wrap">
+                <span>Minimum Consecutive Nights</span>
+                <input id="d-nights" type="number" min="1" value="2" />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="discover-cta">
+          <button type="button" id="d-btn-check" class="btn btn-primary btn-lg">Check Availability Now</button>
+          <span id="d-check-msg" class="muted"></span>
+        </div>
+      </div>
+
+      <!-- RESULTS PANEL -->
+      <div id="d-results-panel" class="results-panel hidden">
+        <div id="d-status-banner" class="status-banner"></div>
+
+        <!-- Park Photos & Facts -->
+        <div id="d-park-card" class="card hidden">
+          <div class="preview-head">
+            <div>
+              <h3 id="d-park-name" style="margin:0;">Campground</h3>
+              <span id="d-checked-at" class="muted"></span>
+            </div>
+            <div class="preview-links">
+              <a id="d-gmaps" class="btn btn-ghost btn-xs hidden" target="_blank" rel="noopener">Google Maps ↗</a>
+              <a id="d-official" class="btn btn-ghost btn-xs hidden" target="_blank" rel="noopener">Official Park Map ↗</a>
+            </div>
+          </div>
+          <div id="d-photos" class="photo-strip hidden" style="margin-top:10px;"></div>
+          <div id="d-park-info" class="pv-info hidden" style="margin-top:10px;"></div>
+        </div>
+
+        <!-- Available RIGHT NOW cards -->
+        <div id="d-open-cards-wrap" class="card hidden">
+          <div class="card-header">
+            <h2 id="d-open-heading">Available Right Now</h2>
+          </div>
+          <div id="d-open-cards" class="open-sites-grid"></div>
+        </div>
+
+        <!-- Interactive Map + Site List / Picker -->
+        <div id="d-map-card" class="card">
+          <div class="map-toolbar" style="margin-bottom:8px;">
+            <strong style="font-size:14px;">Campground Map &amp; Sites</strong>
+            <div class="layer-toggle">
+              <button type="button" class="btn btn-xs active" data-dlayer="sat">Satellite</button>
+              <button type="button" class="btn btn-xs" data-dlayer="topo">Topo</button>
+            </div>
+            <span id="d-legend" class="map-legend">
+              <i class="dot dot-fit"></i> Open Now
+              <i class="dot dot-nofit"></i> Booked
+              <i class="dot dot-sel"></i> Selected to Watch
+            </span>
+          </div>
+          <div id="d-map" class="leaflet-box leaflet-box-lg"></div>
+          <div id="d-no-sitemap" class="muted pv-note hidden" style="margin-top:8px;">
+            Site-level GPS pins aren't published via this provider's API — use <strong>Official Park Map ↗</strong> above to inspect individual sites.
+          </div>
+
+          <div id="d-site-picker" class="site-picker hidden" style="margin-top:12px;">
+            <div class="picker-filters">
+              <input id="d-site-filter-q" type="text" placeholder="Filter site # or loop..." />
+              <label class="inline-check"><input id="d-site-only-open" type="checkbox" /> Open Now only</label>
+              <label class="inline-check"><input id="d-site-only-fit" type="checkbox" /> Fits setup</label>
+              <button type="button" id="d-sites-select-all" class="btn btn-ghost btn-xs">Select All (shown)</button>
+              <button type="button" id="d-sites-clear" class="btn btn-ghost btn-xs">Clear</button>
+            </div>
+            <div id="d-site-list" class="site-picker-list"></div>
+          </div>
+        </div>
+
+        <!-- One-Click Watch for Cancellations Card -->
+        <div id="d-watch-card" class="card watch-cta-card">
+          <div class="card-header">
+            <h2 id="d-watch-title">Watch for Cancellations</h2>
+            <span id="d-watch-scope" class="badge badge-info">All matching sites</span>
+          </div>
+          <p id="d-watch-summary" class="muted" style="margin:0 0 12px;"></p>
+          <div class="form-grid">
+            <label class="field">
+              <span>Watch Name (optional)</span>
+              <input id="d-watch-name" type="text" placeholder="Auto-generated from park & dates" />
+            </label>
+            <label class="field">
+              <span>Polling Interval (min) <button type="button" class="help-dot" data-tip="How often to check for cancellations (min 5 min, recommended 10 min)." aria-label="Help">?</button></span>
+              <input id="d-watch-poll" type="number" min="5" value="10" />
+            </label>
+            <label class="field checkbox-field">
+              <input id="d-watch-forever" type="checkbox" checked />
+              <span>Search Forever</span>
+              <button type="button" class="help-dot" data-tip="Keep polling even after finding a campsite so you keep getting alerted about additional openings. Uncheck to stop after the first match." aria-label="Help">?</button>
+            </label>
+            <label class="field checkbox-field">
+              <input id="d-watch-auto-expire" type="checkbox" checked />
+              <span>Auto-stop after checkout date</span>
+              <button type="button" class="help-dot" data-tip="Automatically stops this watch once the checkout date has passed so it doesn't keep polling past dates." aria-label="Help">?</button>
+            </label>
+          </div>
+          <div class="card-footer">
+            <button type="button" id="d-btn-start-watch" class="btn btn-primary">Start Watching for Cancellations</button>
+            <span class="muted">Uses your global Home Assistant &amp; Email settings.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WATCHES VIEW -->
+    <section id="view-searches" class="view">
+      <div class="filter-bar">
+        <div class="filter-pills">
+          <button class="fpill active" data-filter="active">All Watches</button>
+          <button class="fpill" data-filter="archived">Archived</button>
+        </div>
+        <span id="search-count" class="muted"></span>
+      </div>
+
+      <div class="state-legend" aria-label="Watch status legend">
+        <span class="badge badge-found">found</span>
+        <span class="badge badge-watch-running">running</span>
+        <span class="badge badge-stopped">stopped</span>
+        <span class="badge badge-error">error</span>
+        <span class="badge badge-expired">expired</span>
+      </div>
+
+      <div id="searches-grid" class="searches-grid"></div>
+      <div id="empty-state" class="empty-state hidden">
+        <div class="empty-icon">🌲</div>
+        <h3>No searches here yet</h3>
+        <p>Click <strong>+ New Search</strong> to start watching a campground.</p>
+      </div>
+    </section>
+
+    <!-- SETTINGS VIEW -->
+    <section id="view-settings" class="view">
+      <!-- 1. Global Notification Settings (First) -->
+      <div class="settings-section">
+        <div class="card">
+          <div class="card-header"><h2>Global Notification Settings</h2></div>
+          <div class="form-grid">
+            <div class="field span-2">
+              <span>Active Notification Channels <button type="button" class="help-dot" data-tip="Select which alert methods fire for every search when a matching campsite opens. Saving restarts all running searches." aria-label="Help">?</button></span>
+              <div id="s-def-notifs" class="chip-grid"></div>
+            </div>
+            <label class="field">
+              <span>Alert Title / Subject Prefix <button type="button" class="help-dot" data-tip="Shared prefix used in Home Assistant notification titles and Email headers/subjects (e.g. 'CampScout')." aria-label="Help">?</button></span>
+              <input id="s-global-prefix" type="text" placeholder="CampScout" />
+            </label>
+            <label class="field">
+              <span>Alert Priority <button type="button" class="help-dot" data-tip="Applies to both Home Assistant phones (ttl:0 + high priority) and Email (X-Priority: 1 / Importance: High)." aria-label="Help">?</button></span>
+              <select id="s-global-priority">
+                <option value="high">High / Instant</option>
+                <option value="normal">Normal</option>
+                <option value="silent">Silent / Low (phones)</option>
+              </select>
+            </label>
+            <label class="field checkbox-field">
+              <input id="s-global-buttons" type="checkbox" />
+              <span>Add Book Now &amp; CampScout buttons</span>
+              <button type="button" class="help-dot" data-tip="Adds clickable Book Now and Open CampScout buttons on Home Assistant phone alerts and HTML emails (links in plain-text)." aria-label="Help">?</button>
+            </label>
+            <label class="field checkbox-field">
+              <input id="s-global-grouped" type="checkbox" />
+              <span>Group multiple sites into 1 alert</span>
+              <button type="button" class="help-dot" data-tip="When several campsites open during the same poll, sends one summary alert/email instead of separate pings." aria-label="Help">?</button>
+            </label>
+            <label class="field">
+              <span>Re-alert Every N Hours <button type="button" class="help-dot" data-tip="0 = alert only once per unique site/date. Set e.g. 12 to clear seen state and re-notify every 12 hours if sites stay open." aria-label="Help">?</button></span>
+              <input id="s-realert" type="number" min="0" />
+            </label>
+            <label class="field checkbox-field">
+              <input id="s-global-first-try" type="checkbox" />
+              <span>Notify on First Check</span>
+              <button type="button" class="help-dot" data-tip="Alerts on all matching sites found on the first poll after starting (up to 20). When unchecked, caps the first poll at 5 alerts to avoid floods." aria-label="Help">?</button>
+            </label>
+            <label class="field checkbox-field">
+              <input id="s-global-offline" type="checkbox" />
+              <span>Deduplicate (Offline State)</span>
+              <button type="button" class="help-dot" data-tip="Saves alerted sites to disk so restarts won't re-alert on the same sites/dates." aria-label="Help">?</button>
+            </label>
+            <label class="field checkbox-field">
+              <input id="s-quiet-enabled" type="checkbox" />
+              <span>Enable Quiet Hours</span>
+              <button type="button" class="help-dot" data-tip="Suppresses outgoing alerts during the start→end overnight window while searches keep running and logging normally." aria-label="Help">?</button>
+            </label>
+            <label class="field">
+              <span>Quiet Hours Start</span>
+              <input id="s-quiet-start" type="time" />
+            </label>
+            <label class="field">
+              <span>Quiet Hours End</span>
+              <input id="s-quiet-end" type="time" />
+            </label>
+            <label class="field">
+              <span>Default Polling Interval (min) <button type="button" class="help-dot" data-tip="Pre-fills the polling interval for new searches only (each search keeps its own polling rate). Minimum is 5 minutes." aria-label="Help">?</button></span>
+              <input id="s-def-poll" type="number" min="5" />
+            </label>
+            <label class="field">
+              <span>Default Equipment (new searches)</span>
+              <select id="s-def-eq-type">
+                <option value="Trailer">Trailer</option>
+                <option value="RV">RV</option>
+                <option value="Tent">Tent</option>
+                <option value="Cabin">Cabin</option>
+                <option value="Group">Group</option>
+                <option value="">Any / None</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Default Length (ft)</span>
+              <input id="s-def-eq-len" type="number" min="0" />
+            </label>
+          </div>
+          <small class="muted" style="display:block;margin-top:8px;">Saving stops all running watches and restarts them with the updated global notification settings.</small>
+        </div>
+      </div>
+
+      <!-- 2. Notification Methods -->
+      <div class="settings-section">
+        <h3 class="section-label">Notification Methods</h3>
+        <div class="settings-grid">
+          <!-- Home Assistant -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Home Assistant</h2>
+              <span id="settings-ha-status" class="badge badge-muted">Checking...</span>
+            </div>
+
+            <div class="ha-targets-group">
+              <div class="ha-subgroup">
+                <div class="ha-subgroup-head">
+                  <div class="ha-subgroup-title">Target Devices</div>
+                </div>
+                <div id="s-ha-services-list" class="chip-grid"></div>
+              </div>
+              <div class="ha-subgroup">
+                <div class="ha-subgroup-head">
+                  <div class="ha-subgroup-title">Notification Settings</div>
+                </div>
+                <div class="radio-chip-group" role="radiogroup" aria-label="Notification persistence">
+                  <label class="chip-check radio-chip">
+                    <input type="radio" name="s-ha-persistence" id="s-ha-persist-on" value="persistent" />
+                    <span>Persistent <em class="muted">(stays until dismissed)</em></span>
+                  </label>
+                  <label class="chip-check radio-chip">
+                    <input type="radio" name="s-ha-persistence" id="s-ha-persist-off" value="transient" />
+                    <span>Notify &amp; go away <em class="muted">(standard alert)</em></span>
+                  </label>
+                </div>
+              </div>
+              <small class="muted">Select one or more targets above. Checking <strong>All</strong> selects every target.</small>
+            </div>
+
+            <div class="form-grid" style="margin-top: 14px;">
+              <label class="field span-2">
+                <span>Android Channel <button type="button" class="help-dot" data-tip="Creates a dedicated channel in the Home Assistant app so you can pick a custom sound or Do Not Disturb override." aria-label="Help">?</button></span>
+                <input id="s-ha-channel" type="text" placeholder="CampScout" />
+              </label>
+              <label class="field checkbox-field">
+                <input id="s-ha-notify-errors" type="checkbox" />
+                <span>Alert on Watch Errors (HA Panel)</span>
+                <button type="button" class="help-dot" data-tip="Posts a quiet persistent notification in Home Assistant if a watch fails after retries." aria-label="Help">?</button>
+              </label>
+              <label class="field checkbox-field">
+                <input id="s-ha-notify-health" type="checkbox" />
+                <span>Alert on Portal Failures (HA Panel)</span>
+                <button type="button" class="help-dot" data-tip="Posts a quiet persistent notification in Home Assistant if the daily check detects a failing campground portal." aria-label="Help">?</button>
+              </label>
+              <label class="field checkbox-field span-2">
+                <input id="s-ha-fire-event" type="checkbox" />
+                <span>Fire <code>campscout_site_found</code> Home Assistant event</span>
+                <button type="button" class="help-dot" data-tip="Emits a native HA event with park, site, dates, and booking URL so you can trigger custom Home Assistant automations (lights, speakers, scripts)." aria-label="Help">?</button>
+              </label>
+            </div>
+
+            <details id="ha-connection-details" class="advanced-box" style="margin-top: 12px;">
+              <summary>Connection settings (URL, token, SSL)</summary>
+              <div class="form-grid" style="margin-top: 10px;">
+                <label class="field span-2">
+                  <span>Home Assistant URL <button type="button" class="help-dot" data-tip="Base URL of your Home Assistant server, e.g. https://your-ha.example.com or http://192.168.1.x:8123." aria-label="Help">?</button></span>
+                  <input id="s-ha-url" type="url" placeholder="https://your-ha.example.com" />
+                </label>
+                <label class="field span-2">
+                  <span>Long-Lived Access Token <button type="button" class="help-dot" data-tip="Created in Home Assistant under Profile → Security → Long-Lived Access Tokens. Stored securely in secrets.env." aria-label="Help">?</button> <em id="ha-token-badge" class="secret-badge"></em></span>
+                  <input id="s-ha-token" type="password" placeholder="Leave blank to keep existing token" autocomplete="new-password" />
+                </label>
+                <label class="field checkbox-field span-2">
+                  <input id="s-ha-ssl" type="checkbox" />
+                  <span>Verify SSL Certificate</span>
+                  <button type="button" class="help-dot" data-tip="Keep checked for HTTPS URLs with valid certificates. Uncheck only for self-signed local HTTPS." aria-label="Help">?</button>
+                </label>
+              </div>
+            </details>
+
+            <div class="card-footer">
+              <button id="btn-test-ha" class="btn btn-secondary">Send Test HA Alert</button>
+              <span id="ha-test-msg" class="muted"></span>
+            </div>
+          </div>
+
+          <!-- Email SMTP -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Email (SMTP)</h2>
+              <span id="settings-email-status" class="badge badge-muted">Check config</span>
+            </div>
+
+            <div class="ha-targets-group">
+              <div class="ha-subgroup">
+                <div class="ha-subgroup-head">
+                  <div class="ha-subgroup-title">Recipients</div>
+                </div>
+                <label class="field">
+                  <input id="s-email-to" type="text" placeholder="you@example.com, partner@example.com" />
+                </label>
+                <small class="muted" style="display:block;margin-top:6px;">Comma-separated email addresses that receive campsite alerts.</small>
+              </div>
+            </div>
+
+            <div class="form-grid" style="margin-top: 14px;">
+              <label class="field span-2">
+                <span>Custom Subject Line <em class="muted">(optional — leave default for park/site summary)</em></span>
+                <input id="s-email-subject" type="text" placeholder="CampScout Notification" />
+              </label>
+              <label class="field checkbox-field span-2">
+                <input id="s-email-html" type="checkbox" />
+                <span>Send formatted HTML email (with plain-text fallback)</span>
+                <button type="button" class="help-dot" data-tip="Sends styled dark-mode campsite cards with buttons. Uncheck for plain-text emails only." aria-label="Help">?</button>
+              </label>
+            </div>
+
+            <details id="email-connection-details" class="advanced-box" style="margin-top: 12px;">
+              <summary>Connection settings (SMTP server, login, TLS)</summary>
+              <div class="preset-btns" style="margin-top: 10px;">
+                <button type="button" class="btn btn-ghost btn-xs" id="btn-gmail-ssl">Gmail SSL (465)</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btn-gmail-tls">Gmail TLS (587)</button>
+              </div>
+              <div class="form-grid" style="margin-top: 10px;">
+                <label class="field">
+                  <span>SMTP Server</span>
+                  <input id="s-email-server" type="text" placeholder="smtp.gmail.com" />
+                </label>
+                <label class="field">
+                  <span>SMTP Port</span>
+                  <input id="s-email-port" type="number" placeholder="465" />
+                </label>
+                <label class="field">
+                  <span>SMTP Username</span>
+                  <input id="s-email-user" type="text" placeholder="you@gmail.com" />
+                </label>
+                <label class="field">
+                  <span>SMTP Password / App Password <em id="email-pw-badge" class="secret-badge"></em></span>
+                  <input id="s-email-pass" type="password" placeholder="Leave blank to keep existing" autocomplete="new-password" />
+                </label>
+                <label class="field">
+                  <span>From Address</span>
+                  <input id="s-email-from" type="email" placeholder="you@gmail.com" />
+                </label>
+                <label class="field checkbox-field">
+                  <input id="s-email-starttls" type="checkbox" />
+                  <span>Use STARTTLS (auto for port 587)</span>
+                </label>
+              </div>
+            </details>
+
+            <div class="card-footer">
+              <button id="btn-test-email" class="btn btn-secondary">Send Test Email</button>
+              <span id="email-test-msg" class="muted"></span>
+            </div>
+          </div>
+
+          <!-- Optional Extra Channels -->
+          <div class="card span-all">
+            <div class="card-header"><h2>Optional Channels (ntfy / Pushover / Webhook)</h2></div>
+            <div class="form-grid">
+              <label class="field">
+                <span>ntfy Topic <em id="ntfy-badge" class="secret-badge"></em></span>
+                <input id="s-ntfy-topic" type="password" placeholder="Leave blank to keep existing" autocomplete="new-password" />
+              </label>
+              <label class="field">
+                <span>Webhook URL <em id="webhook-badge" class="secret-badge"></em></span>
+                <input id="s-webhook-url" type="password" placeholder="Leave blank to keep existing" autocomplete="new-password" />
+              </label>
+              <label class="field">
+                <span>Pushover User Key <em id="pushover-user-badge" class="secret-badge"></em></span>
+                <input id="s-pushover-user" type="password" placeholder="Leave blank to keep existing" autocomplete="new-password" />
+              </label>
+              <label class="field">
+                <span>Pushover API Token <em id="pushover-token-badge" class="secret-badge"></em></span>
+                <input id="s-pushover-token" type="password" placeholder="Leave blank to keep existing" autocomplete="new-password" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Home Location (Distance Calculation) -->
+          <div class="card span-all">
+            <div class="card-header">
+              <h2>Home Location (Distance to Campgrounds)</h2>
+              <span id="settings-home-status" class="badge badge-muted">Not set</span>
+            </div>
+            <div class="form-grid">
+              <label class="field">
+                <span>Latitude <button type="button" class="help-dot" data-tip="Used only to calculate approximate distance and open Google Maps driving directions from your home to each campground. You can paste 'lat, lon' directly here." aria-label="Help">?</button></span>
+                <input id="s-home-lat" type="number" step="0.00001" inputmode="decimal" placeholder="40.58526" />
+              </label>
+              <label class="field">
+                <span>Longitude</span>
+                <input id="s-home-lon" type="number" step="0.00001" inputmode="decimal" placeholder="-105.08442" />
+              </label>
+              <div class="field span-2" style="flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-top:2px;">
+                <a class="btn btn-secondary btn-sm" href="https://www.latlong.net/" target="_blank" rel="noopener">Look up by address (LatLong.net) ↗</a>
+                <a class="btn btn-secondary btn-sm" href="https://www.google.com/maps/" target="_blank" rel="noopener">Open Google Maps ↗</a>
+                <a id="s-home-verify-link" class="btn btn-ghost btn-sm hidden" href="#" target="_blank" rel="noopener">Verify pin on Google Maps ↗</a>
+              </div>
+              <small id="s-home-msg" class="muted span-2" style="margin-top:-2px;">Tip: paste a <code>lat, lon</code> pair directly into Latitude, or right-click your home in Google Maps to copy coordinates.</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Testing -->
+      <div class="settings-section">
+        <h3 class="section-label">Testing</h3>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Campground Portal Integrations</h2>
+              <small class="muted">Automatically checks all connected federal, state, and Canadian portals once a day.</small>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span id="portal-check-summary" class="badge badge-muted">Loading…</span>
+              <button type="button" id="btn-verify-portals" class="btn btn-secondary">Verify All Portals</button>
+            </div>
+          </div>
+          <div id="portal-check-results" class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Portal</th>
+                  <th>Status</th>
+                  <th>Matches</th>
+                  <th>Latency</th>
+                  <th>Sample / Error</th>
+                </tr>
+              </thead>
+              <tbody id="portal-check-tbody"></tbody>
+            </table>
+          </div>
+          <div id="portal-check-meta" class="muted" style="margin-top:8px;">
+            Offline unit test suite (43 mocked pytest tests): <code>scripts/run_tests.sh</code>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ADD / EDIT SEARCH MODAL -->
+  <div id="search-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close="search-modal"></div>
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <h2 id="search-modal-title">New Search</h2>
+        <button class="icon-btn" data-close="search-modal">✕</button>
+      </div>
+      <form id="search-form" class="modal-body">
+        <input type="hidden" id="f-id" />
+
+        <div class="form-section">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+            <h3 style="margin:0;">Where to Camp</h3>
+            <span id="location-locked-badge" class="badge badge-muted hidden">Location locked</span>
+          </div>
+          <div id="modal-lookup-box" class="lookup-box unified-lookup">
+            <div class="lookup-row">
+              <input id="lookup-query" type="text" placeholder="Search any campground (e.g., Horsetooth, Mueller, Moraine Park)..." autocomplete="off" />
+              <label class="inline-check all-states-toggle" title="Include federal parks outside Colorado">
+                <input id="lookup-all-states" type="checkbox" />
+                <span>All US</span>
+              </label>
+              <button type="button" id="btn-lookup" class="btn btn-secondary btn-sm">Search</button>
+            </div>
+            <div id="lookup-results" class="lookup-results hidden"></div>
+            <div id="popular-presets" class="preset-chips-wrap">
+              <span class="preset-label">Popular CO parks:</span>
+              <div id="preset-chips" class="chip-grid"></div>
+            </div>
+          </div>
+
+          <div id="selected-parks-wrap" class="selected-parks hidden">
+            <span class="preset-label">Selected:</span>
+            <div id="selected-parks" class="chip-grid"></div>
+          </div>
+
+          <!-- Park Preview: Map, Photos, Info & Site Picker -->
+          <div id="park-preview-panel" class="preview-panel hidden">
+            <div class="preview-head">
+              <div>
+                <strong id="pv-title">Campground Preview</strong>
+                <span id="pv-status" class="muted" style="margin-left:8px;"></span>
+              </div>
+              <div class="preview-links">
+                <a id="pv-gmaps" class="btn btn-ghost btn-xs hidden" target="_blank" rel="noopener">Google Maps ↗</a>
+                <a id="pv-official" class="btn btn-ghost btn-xs hidden" target="_blank" rel="noopener">Official Map ↗</a>
+              </div>
+            </div>
+
+            <div id="pv-photos" class="photo-strip hidden"></div>
+            <div id="pv-info" class="pv-info hidden"></div>
+
+            <div class="map-wrap">
+              <div class="map-toolbar">
+                <span class="muted">Map view:</span>
+                <div class="layer-toggle">
+                  <button type="button" class="btn btn-xs active" data-layer="sat">Satellite</button>
+                  <button type="button" class="btn btn-xs" data-layer="topo">Topo</button>
+                </div>
+                <span id="pv-legend" class="map-legend hidden">
+                  <i class="dot dot-fit"></i> Fits
+                  <i class="dot dot-nofit"></i> Too small
+                  <i class="dot dot-sel"></i> Selected
+                </span>
+              </div>
+              <div id="preview-map" class="leaflet-box"></div>
+            </div>
+
+            <!-- Site Picker (All vs Specific Sites) -->
+            <div id="site-picker-box" class="site-picker hidden">
+              <div class="picker-top">
+                <div class="mode-toggle">
+                  <button type="button" id="mode-all-sites" class="btn btn-xs active">All matching sites</button>
+                  <button type="button" id="mode-sel-sites" class="btn btn-xs">Only selected (<span id="sel-site-count">0</span>)</button>
+                </div>
+                <div class="picker-filters">
+                  <input id="site-filter-q" type="text" placeholder="Filter site # or loop..." />
+                  <label class="inline-check">
+                    <input id="site-filter-fit" type="checkbox" checked />
+                    <span id="site-fit-label">Fits setup</span>
+                  </label>
+                  <button type="button" id="btn-sites-select-all" class="btn btn-ghost btn-xs">Select All (shown)</button>
+                  <button type="button" id="btn-sites-clear" class="btn btn-ghost btn-xs">Clear</button>
+                </div>
+              </div>
+              <div id="site-picker-list" class="site-picker-list"></div>
+            </div>
+
+            <div id="pv-no-sitemap" class="muted pv-note hidden">
+              Site-level GPS pins aren't published via this provider's API — use <strong>Official Map ↗</strong> above to inspect individual sites.
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-top: 10px;">
+            <label class="field span-2">
+              <span>Search Name <em class="muted">(optional — auto-fills from campground)</em></span>
+              <input id="f-name" type="text" placeholder="Leave blank to use campground name" />
+            </label>
+          </div>
+
+          <details id="advanced-location" class="advanced-box">
+            <summary>Advanced: Provider, manual IDs, or specific sites</summary>
+            <div class="form-grid" style="margin-top: 10px;">
+              <label class="field">
+                <span>Provider</span>
+                <select id="f-provider"></select>
+              </label>
+              <label class="field">
+                <span>Campground ID(s)</span>
+                <input id="f-campground-ids" type="text" placeholder="234512" />
+              </label>
+              <label class="field">
+                <span>Rec Area ID(s) (optional)</span>
+                <input id="f-rec-area-ids" type="text" placeholder="" />
+              </label>
+              <label class="field">
+                <span>Specific Campsite ID(s) (optional)</span>
+                <input id="f-campsite-ids" type="text" placeholder="" />
+              </label>
+            </div>
+          </details>
+        </div>
+
+        <div class="form-section">
+          <h3>Dates &amp; Equipment</h3>
+          <div class="date-summary-bar">
+            <span id="date-range-summary" class="date-summary-text">Select arrival and checkout dates below</span>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Arrival Date (Check-in) * <button type="button" class="help-dot" data-tip="First night you want to stay at the campsite." aria-label="Help">?</button></span>
+              <input id="f-start-date" type="date" required />
+            </label>
+            <label class="field">
+              <span>Checkout Date (Departure) * <button type="button" class="help-dot" data-tip="Morning you leave the campsite (e.g. Fri May 7 → Mon May 10 = 3 nights)." aria-label="Help">?</button></span>
+              <input id="f-end-date" type="date" required />
+            </label>
+          </div>
+
+          <div id="inline-calendar" class="cal-card">
+            <div class="cal-header">
+              <button type="button" id="cal-prev" class="btn btn-ghost btn-xs" aria-label="Previous month">‹ Prev</button>
+              <strong id="cal-title" class="cal-title">Month Year</strong>
+              <button type="button" id="cal-next" class="btn btn-ghost btn-xs" aria-label="Next month">Next ›</button>
+            </div>
+            <div class="cal-weekdays">
+              <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+            </div>
+            <div id="cal-days" class="cal-days"></div>
+            <div class="cal-hint muted">Click a check-in date, then click a checkout date (or type in the fields above).</div>
+          </div>
+
+          <div class="form-grid" style="margin-top: 10px;">
+            <label class="field checkbox-field span-2">
+              <input id="f-flexible-window" type="checkbox" />
+              <span>Allow shorter stays inside this window</span>
+              <button type="button" class="help-dot" data-tip="Leave unchecked to match ONLY a campsite open for your full check-in → checkout span. Check this if you want e.g. any 2 consecutive nights within a wider month-long window." aria-label="Help">?</button>
+            </label>
+            <label class="field span-2 hidden" id="f-nights-wrap">
+              <span>Minimum Consecutive Nights <button type="button" class="help-dot" data-tip="Smallest consecutive-night stay you would accept anywhere inside your Arrival → Checkout window." aria-label="Help">?</button></span>
+              <input id="f-nights" type="number" min="1" value="2" />
+            </label>
+            <label class="field">
+              <span>Equipment Type <button type="button" class="help-dot" data-tip="Filters out sites that don't accommodate your setup. Choose 'Any / None' to search all site types." aria-label="Help">?</button></span>
+              <select id="f-eq-type"></select>
+            </label>
+            <label class="field">
+              <span>Equipment Length (ft) <button type="button" class="help-dot" data-tip="Total length of your trailer/RV in feet. Set to 0 if length doesn't matter." aria-label="Help">?</button></span>
+              <input id="f-eq-len" type="number" min="0" value="25" />
+            </label>
+            <label class="field checkbox-field">
+              <input id="f-weekends" type="checkbox" />
+              <span>Weekends Only</span>
+              <button type="button" class="help-dot" data-tip="Only match Friday and Saturday nights. Leave unchecked if your stay includes Thursday, Sunday, or weekdays." aria-label="Help">?</button>
+            </label>
+            <label class="field">
+              <span>Specific Days (optional) <button type="button" class="help-dot" data-tip="Optional comma-separated weekdays to restrict matches to (e.g., Friday, Saturday)." aria-label="Help">?</button></span>
+              <input id="f-days" type="text" placeholder="Friday, Saturday" />
+            </label>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <h3>Polling &amp; Behavior</h3>
+          <div class="form-grid">
+            <label class="field">
+              <span>Polling Interval (min) <button type="button" class="help-dot" data-tip="How often this search checks for cancellations. Camply enforces a 5-minute minimum (10 min is recommended)." aria-label="Help">?</button></span>
+              <input id="f-poll" type="number" min="5" value="10" />
+            </label>
+            <label class="field checkbox-field">
+              <input id="f-forever" type="checkbox" checked />
+              <span>Search Forever</span>
+              <button type="button" class="help-dot" data-tip="Keep running even after a campsite is found so you keep getting alerted about additional openings. Uncheck to stop after the first match." aria-label="Help">?</button>
+            </label>
+            <label class="field checkbox-field">
+              <input id="f-auto-expire" type="checkbox" checked />
+              <span>Auto-stop after checkout date</span>
+              <button type="button" class="help-dot" data-tip="Automatically stops this search once its Checkout Date (above) has passed so it doesn't keep polling past dates." aria-label="Help">?</button>
+            </label>
+            <label class="field checkbox-field">
+              <input id="f-debug" type="checkbox" />
+              <span>Verbose Debug Logging</span>
+              <button type="button" class="help-dot" data-tip="Writes extra camply API request details to this search's log file for troubleshooting." aria-label="Help">?</button>
+            </label>
+            <label class="field span-2">
+              <span>Notes (optional)</span>
+              <input id="f-notes" type="text" placeholder="Memorial Day weekend backup option" />
+            </label>
+            <label class="field checkbox-field" id="f-start-now-wrap">
+              <input id="f-start-now" type="checkbox" checked />
+              <span>Start searching immediately</span>
+            </label>
+          </div>
+          <p class="muted" style="margin: 10px 0 0;">Notification channels, targets, and quiet hours are managed globally under <strong>Settings</strong>.</p>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close="search-modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Search</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- INSPECT (SITES & LOGS) MODAL -->
+  <div id="inspect-modal" class="modal hidden">
+    <div class="modal-backdrop" data-close="inspect-modal"></div>
+    <div class="modal-dialog modal-xl">
+      <div class="modal-header">
+        <h2 id="inspect-title">Search Details</h2>
+        <div class="inspect-tabs">
+          <button class="tab-sm active" data-itab="sites">Found Sites</button>
+          <button class="tab-sm" data-itab="logs">Live Logs</button>
+        </div>
+        <button class="icon-btn" data-close="inspect-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="itab-sites">
+          <div class="toolbar">
+            <span id="sites-summary" class="muted"></span>
+            <div class="layer-toggle">
+              <button type="button" id="btn-found-view-table" class="btn btn-xs active">Table</button>
+              <button type="button" id="btn-found-view-map" class="btn btn-xs">Map</button>
+            </div>
+            <button id="btn-reset-sites" class="btn btn-danger btn-xs">Reset Seen State (Allow Re-Alert)</button>
+          </div>
+          <div id="found-sites-table-wrap" class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Site</th>
+                  <th>Loop</th>
+                  <th>Dates</th>
+                  <th>Nights</th>
+                  <th>Type</th>
+                  <th>Max Len</th>
+                  <th>Booking</th>
+                </tr>
+              </thead>
+              <tbody id="sites-tbody"></tbody>
+            </table>
+          </div>
+          <div id="found-sites-map-wrap" class="hidden">
+            <div class="map-toolbar" style="margin-bottom:6px;">
+              <span class="muted">Available sites highlighted on map</span>
+              <div class="layer-toggle">
+                <button type="button" class="btn btn-xs active" data-flayer="sat">Satellite</button>
+                <button type="button" class="btn btn-xs" data-flayer="topo">Topo</button>
+              </div>
+            </div>
+            <div id="found-map" class="leaflet-box leaflet-box-lg"></div>
+          </div>
+        </div>
+        <div id="itab-logs" class="hidden">
+          <div class="toolbar">
+            <input id="log-filter" type="text" placeholder="Filter log lines..." class="log-filter" />
+            <label class="inline-check"><input id="log-autoscroll" type="checkbox" checked /> Auto-scroll</label>
+            <a id="log-download" class="btn btn-secondary btn-xs" download>Download</a>
+            <button id="btn-clear-logs" class="btn btn-danger btn-xs">Clear</button>
+          </div>
+          <pre id="log-output" class="log-viewer"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PHOTO LIGHTBOX -->
+  <div id="lightbox" class="modal hidden">
+    <div class="modal-backdrop" id="lightbox-close-bg"></div>
+    <div class="lightbox-box">
+      <button type="button" id="lightbox-close" class="icon-btn lightbox-x">✕</button>
+      <img id="lightbox-img" src="" alt="Campground photo" />
+      <div id="lightbox-caption" class="lightbox-cap"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/vendor/leaflet/leaflet.js"></script>
+  <script src="/static/app.js?v={{ asset_v }}"></script>
+  <script src="/static/discover.js?v={{ asset_v }}"></script>
+</body>
+</html>

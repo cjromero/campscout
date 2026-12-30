@@ -24,7 +24,9 @@ from camply.providers.usedirect.variations import (
     OhioStateParks,
     OregonMetro,
     ReserveCalifornia,
+    ReserveNevada,
     VirginiaStateParks,
+    WyomingStateParks,
 )
 from camply.search.base_search import BaseCampingSearch
 from camply.utils import logging_utils, make_list
@@ -293,3 +295,19 @@ class SearchMinnesotaStateParks(SearchUseDirect):
     """
 
     provider_class = MinnesotaStateParks
+
+
+class SearchReserveNevada(SearchUseDirect):
+    """
+    Searches on reservenevada.com for Nevada State Parks Campsites
+    """
+
+    provider_class = ReserveNevada
+
+
+class SearchWyomingStateParks(SearchUseDirect):
+    """
+    Searches on reserve.wyoming.gov for Wyoming State Parks Campsites
+    """
+
+    provider_class = WyomingStateParks

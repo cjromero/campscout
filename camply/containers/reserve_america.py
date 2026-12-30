@@ -95,7 +95,7 @@ class ReserveAmericaFacilityDetails(CamplyModel):
     dayUse: Optional[bool] = None
     dayUseOnly: Optional[bool] = None
     ratingSupport: Optional[bool] = None
-    rating: Optional[float] = None
+    rating: Optional[Any] = None
     actvAdvInd: Optional[Any] = None
     favoriteSupport: Optional[bool] = None
     favorite: Optional[bool] = None

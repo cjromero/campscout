@@ -16,7 +16,11 @@ from .recreation_dot_gov.recdotgov_tours import (
 from .reserve_america.reserve_america import (
     ColoradoStateParks,
     LarimerCounty,
+    MontanaStateParks,
+    NewMexicoStateParks,
+    OregonStateParks,
     ReserveAmerica,
+    UtahStateParks,
 )
 from .usedirect.variations import (
     AlabamaStateParks,
@@ -30,7 +34,9 @@ from .usedirect.variations import (
     OhioStateParks,
     OregonMetro,
     ReserveCalifornia,
+    ReserveNevada,
     VirginiaStateParks,
+    WyomingStateParks,
 )
 from .xanterra.yellowstone_lodging import Yellowstone
 
@@ -57,6 +63,12 @@ ProviderType = Union[
     ReserveAmerica,
     ColoradoStateParks,
     LarimerCounty,
+    UtahStateParks,
+    MontanaStateParks,
+    OregonStateParks,
+    NewMexicoStateParks,
+    ReserveNevada,
+    WyomingStateParks,
 ]
 
 __all__ = [
@@ -84,4 +96,10 @@ __all__ = [
     "ReserveAmerica",
     "ColoradoStateParks",
     "LarimerCounty",
+    "UtahStateParks",
+    "MontanaStateParks",
+    "OregonStateParks",
+    "NewMexicoStateParks",
+    "ReserveNevada",
+    "WyomingStateParks",
 ]

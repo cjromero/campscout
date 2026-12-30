@@ -1,43 +1,32 @@
 ARG PYTHON_VERSION=3.12
 FROM python:${PYTHON_VERSION}-slim-bookworm
 
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    CAMPLY_LOG_HANDLER=PYTHON \
+    CAMPLY_DATA_DIR=/data \
+    TZ=America/Denver
+
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y jq && apt-get clean
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    tzdata \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
 
-# configure uv
-ENV UV_LINK_MODE=copy \
-    UV_LOCKED=1 \
-    UV_COMPILE_BYTECODE=1
-# Install dependencies
-RUN --mount=from=ghcr.io/astral-sh/uv,source=/uv,target=/bin/uv \
-    --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --no-install-project --no-dev
-
-COPY README.md /app/README.md
-COPY pyproject.toml /app/pyproject.toml
-COPY uv.lock /app/uv.lock
+COPY README.md pyproject.toml /app/
 COPY camply /app/camply
+COPY web /app/web
+COPY scripts /app/scripts
 
-# Install project
-RUN --mount=from=ghcr.io/astral-sh/uv,source=/uv,target=/bin/uv \
-    --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --no-dev --extra all
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir ".[web]" && \
+    mkdir -p /data/state /data/logs
 
-ENV PATH="/app/.venv/bin:${PATH}"
+VOLUME ["/data"]
+EXPOSE 8080
 
-ENV HOME=/home/camply
-RUN mkdir ${HOME}
-WORKDIR ${HOME}
-ENV CAMPLY_LOG_HANDLER="PYTHON"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/api/health || exit 1
 
-SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-
-RUN _CAMPLY_COMPLETE=bash_source camply > ${HOME}/.camply-complete.bash && \
-    echo "[[ ! -f ${HOME}/.camply-complete.bash ]] || source ${HOME}/.camply-complete.bash" >> ${HOME}/.bashrc
-
-CMD ["camply", "--help"]
+CMD ["uvicorn", "web.main:app", "--host", "0.0.0.0", "--port", "8080"]

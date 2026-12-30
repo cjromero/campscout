@@ -1,0 +1,1 @@
+"""CampScout Web Portal package."""

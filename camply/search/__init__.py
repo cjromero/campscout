@@ -16,7 +16,11 @@ from camply.search.search_recreationdotgov import (
 from camply.search.search_reserve_america import (
     SearchColoradoStateParks,
     SearchLarimerCounty,
+    SearchMontanaStateParks,
+    SearchNewMexicoStateParks,
+    SearchOregonStateParks,
     SearchReserveAmerica,
+    SearchUtahStateParks,
 )
 from camply.search.search_usedirect import (
     SearchAlabamaStateParks,
@@ -30,7 +34,9 @@ from camply.search.search_usedirect import (
     SearchOhioStateParks,
     SearchOregonMetro,
     SearchReserveCalifornia,
+    SearchReserveNevada,
     SearchVirginiaStateParks,
+    SearchWyomingStateParks,
 )
 from camply.search.search_yellowstone import SearchYellowstone
 
@@ -41,6 +47,8 @@ __search_providers__: List[Type[BaseCampingSearch]] = [
     SearchGoingToCamp,
     # UseDirect
     SearchReserveCalifornia,
+    SearchReserveNevada,
+    SearchWyomingStateParks,
     SearchAlabamaStateParks,
     SearchArizonaStateParks,
     SearchFloridaStateParks,
@@ -61,6 +69,10 @@ __search_providers__: List[Type[BaseCampingSearch]] = [
     SearchReserveAmerica,
     SearchColoradoStateParks,
     SearchLarimerCounty,
+    SearchUtahStateParks,
+    SearchMontanaStateParks,
+    SearchOregonStateParks,
+    SearchNewMexicoStateParks,
 ]
 
 CAMPSITE_SEARCH_PROVIDER: Dict[str, Type[BaseCampingSearch]] = {

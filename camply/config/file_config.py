@@ -64,6 +64,22 @@ class FileConfig:
             "default": "Camply Notification",
             "notes": "Email Notifications Will Have This Subject Line",
         },
+        HA_URL={
+            "default": "",
+            "notes": "Home Assistant base URL (e.g. https://ha.example.com)",
+        },
+        HA_TOKEN={
+            "default": "",
+            "notes": "Home Assistant Long-Lived Access Token",
+        },
+        HA_NOTIFY_SERVICES={
+            "default": "notify",
+            "notes": "Comma-separated Home Assistant notify services",
+        },
+        HA_GROUPED_ALERTS={
+            "default": "true",
+            "notes": "Send a single grouped digest alert per poll when multiple sites open",
+        },
         PUSHOVER_PUSH_TOKEN={
             "default": "",
             "notes": "Pushover Notifications From Your Custom App " "(not required)",

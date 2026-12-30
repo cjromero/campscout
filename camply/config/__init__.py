@@ -14,6 +14,7 @@ from .file_config import FileConfig
 from .notification_config import (
     AppriseConfig,
     EmailConfig,
+    HomeAssistantConfig,
     NtfyConfig,
     PushbulletConfig,
     PushoverConfig,
@@ -32,6 +33,7 @@ __all__ = [
     "FileConfig",
     "AppriseConfig",
     "EmailConfig",
+    "HomeAssistantConfig",
     "NtfyConfig",
     "PushbulletConfig",
     "PushoverConfig",

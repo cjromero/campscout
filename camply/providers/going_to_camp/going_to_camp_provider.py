@@ -285,7 +285,16 @@ class GoingToCamp(BaseProvider):
         campgrounds = []
         # Fetch campgrounds details for all facilities
         for camp_details in self._api_request(rec_area_id, "CAMP_DETAILS"):
-            self.campground_details[camp_details["resourceLocationId"]] = camp_details
+            rl_id = camp_details.get("resourceLocationId")
+            if rl_id is not None:
+                self.campground_details[rl_id] = camp_details
+
+        # Newer GoingToCamp APIs expose rootMapId directly on /api/resourceLocation
+        for raw_fac in api_response:
+            rl_id = raw_fac.get("resourceLocationId")
+            root_map_id = raw_fac.get("rootMapId")
+            if rl_id is not None and root_map_id is not None and rl_id not in self.campground_details:
+                self.campground_details[rl_id] = {"mapId": root_map_id, "resourceLocationId": rl_id}
 
         # If a search string is provided, make sure every facility name contains
         # the search string
@@ -424,7 +433,8 @@ class GoingToCamp(BaseProvider):
         -------
         Tuple[dict, CampgroundFacility]
         """
-        self.campground_details[facility.resource_location_id]
+        if facility.resource_location_id not in self.campground_details:
+            return facility, None
         facility.id = _fetch_nested_key(
             self.campground_details, facility.resource_location_id, "mapId"
         )

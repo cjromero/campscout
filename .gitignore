@@ -141,3 +141,10 @@ camply/providers/reserve_america/*/*.json
 
 # Camply Requirements Files
 requirements/*.bak
+
+# Camply Web Portal Runtime Data & Secrets
+/data/
+secrets.env
+*.db
+*.db-wal
+*.db-shm

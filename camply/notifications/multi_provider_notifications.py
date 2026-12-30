@@ -10,6 +10,7 @@ from camply.containers import AvailableCampsite
 from camply.notifications.apprise import AppriseNotifications
 from camply.notifications.base_notifications import BaseNotifications, NotificationError
 from camply.notifications.email_notifications import EmailNotifications
+from camply.notifications.home_assistant import HomeAssistantNotifications
 from camply.notifications.ntfy import NtfyNotifications
 from camply.notifications.pushbullet import PushbulletNotifications
 from camply.notifications.pushover import PushoverNotifications
@@ -24,6 +25,7 @@ logger = logging.getLogger(__name__)
 CAMPSITE_NOTIFICATIONS: Dict[str, Type[BaseNotifications]] = {
     "pushover": PushoverNotifications,
     "email": EmailNotifications,
+    "homeassistant": HomeAssistantNotifications,
     "ntfy": NtfyNotifications,
     "apprise": AppriseNotifications,
     "pushbullet": PushbulletNotifications,

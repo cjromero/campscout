@@ -153,6 +153,30 @@ class OregonMetro(UseDirectProvider):
     state_code = "OR"
 
 
+class ReserveNevada(UseDirectProvider):
+    """
+    Nevada State Parks (reservenevada.com)
+    """
+
+    base_url = "https://nevadardr.usedirect.com"
+    campground_url = "https://reservenevada.com"
+    rdr_path = "nevadardr/"
+    booking_path = "nevadaweb"
+    state_code = "NV"
+
+
+class WyomingStateParks(UseDirectProvider):
+    """
+    Wyoming State Parks (reserve.wyoming.gov)
+    """
+
+    base_url = "https://wyordr.usedirect.com"
+    campground_url = "https://reserve.wyoming.gov"
+    rdr_path = "wyomingrdr/"
+    booking_path = "web"
+    state_code = "WY"
+
+
 # International Parks
 
 
